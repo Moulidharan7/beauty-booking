@@ -90,9 +90,12 @@ Returned by every owner booking endpoint. Built by `lib/bookingView.js`.
   "balance": 800,
   "hold_expired": false,
   "needs_update": false,
-  "created_at": "2027-01-01 09:55:00"
+  "created_at": "2027-01-01 09:55:00",
+  "pay_token": "3f9ba7268c1415a763ab51e2a7aa0083"
 }
 ```
+- `pay_token`: the booking's client token (every booking has one). The owner app builds the client pay link
+  `/p/<id>?t=<pay_token>` from it. Owner endpoints only; **never** on any public response.
 - `source`: `link` (client booked) or `owner` (added by hand).
 - `balance` = `paid_in_full ? 0 : price − (deposit_paid ? deposit_amount : 0)`.
 - `hold_expired`: all of these are true:
@@ -109,7 +112,7 @@ Returned by every owner booking endpoint. Built by `lib/bookingView.js`.
 | Method & path | Body / query | Response |
 |---|---|---|
 | `GET /api/bookings` ✅ | `?from&to` optional | `[Booking]` sorted by date, start. **No params:** today..today+14 **plus** past `pending`/`confirmed` from the last 60 days. **With from/to:** exactly that range |
-| `POST /api/bookings` ✅ | `{ service_id, date, time, name, phone, address?, notes?, deposit_paid?: bool, force?: bool }` | `Booking` (status `confirmed`, source `owner`, deposit_amount = service.deposit). 409 on clash (below) |
+| `POST /api/bookings` ✅ | `{ service_id, date, time, name, phone, address?, notes?, deposit_paid?: bool, force?: bool }` | `Booking` (status `confirmed`, source `owner`, deposit_amount = service.deposit, new random `client_token` → `pay_token`). 409 on clash (below) |
 | `PATCH /api/bookings/:id` ✅ | `{ status?, deposit_paid?, paid_in_full?, force?: bool }` | `{ ok: true }`. 409 on clash |
 
 Rules:
@@ -168,6 +171,7 @@ Rules:
 | `GET /api/public/:slug` ✅ | none | `{ name, business, slug, upi_id, slot_minutes, travel_buffer_minutes, home_visit, hours, deposit_rule, client_whatsapp, services: [{id,name,price,duration_minutes,deposit}], today, max_date }`. **Never** `phone` |
 | `GET /api/public/:slug/slots` ✅ | `?service&date` | `{ slots: ["10:00", ...] }` (respects blocks) |
 | `POST /api/public/:slug/book` ✅ | `{ service_id, date, time, name, phone, address?, notes? }` | `{ id, token, deposit_amount, upi_id, upi_link, hold_minutes, client_whatsapp }`. 409 if slot taken |
+| `GET /api/public/bookings/:id` ✅ | `?t=<token>` | Pay page data (below). 404 if id/token don't match. Rate-limited (60/min per IP) |
 | `POST /api/public/bookings/:id/paid` ✅ | `{ token, ref? }` | `{ ok: true }`. 404 if id/token don't match. 400 bad ref. **409** (show the `error` text to the client) if the booking was cancelled, or the hold expired and the slot was taken. Idempotent (keeps the first claim time) |
 
 Rules:
@@ -177,7 +181,29 @@ Rules:
     - `none`: never
     - `new_and_noshow`: unless this phone has ≥1 `completed` booking **and** 0 `no_show` with this owner
   - Never reveal the client's history in the response. Only the amount.
-- `token`: random secret (≥16 bytes hex), stored in `bookings.client_token`. Only returned here.
+- `token`: random secret (≥16 bytes hex), stored in `bookings.client_token`. Returned to the client only by `/book`;
+  the owner sees it as `pay_token`. Owner-added bookings get one too, and `db.js` backfills old rows that had `''`.
+  It works for "I've paid" on owner-added bookings as well.
 - `ref`: optional, exactly 4 digits, **sent as a string** (`"0482"`), stored in `payment_ref`.
 - Claiming sets `payment_claimed_at`, and the hold then stops expiring (`lib/slots.js` BLOCKING).
 - `upi_link` format: `upi://pay?pa=<upi>&pn=<business>&am=<amount>&cu=INR&tn=Booking%20%23<id>`, or `null` when no deposit.
+
+## Public: client pay page ✅
+`/p/<id>?t=<token>` serves `public/pay.html` (plain page, no manifest). The owner app's WhatsApp confirmation and
+balance messages link here, because WhatsApp usually doesn't make `upi://` links tappable.
+
+`GET /api/public/bookings/:id?t=<token>`:
+```json
+{ "id": 16, "business": "Priya Beauty", "service_name": "Party makeup", "date": "2027-01-04", "start": "15:00",
+  "price": 3000, "deposit_amount": 1000, "deposit_paid": false, "paid_in_full": false, "balance": 3000,
+  "status": "pending", "payment_claimed": false, "upi_id": "priya@okhdfcbank", "client_whatsapp": "9876543210",
+  "due": "deposit", "amount_due": 1000 }
+```
+- Never the client's phone, address, notes, the token, or other bookings.
+- Token check is constant-time; any mismatch (or a missing `t`) is 404.
+- `due`, checked in this order:
+  1. `cancelled`, or `paid_in_full`: `"none"`. ("Done & paid" sets `paid_in_full` without `deposit_paid`.)
+  2. `deposit_amount > 0` and not `deposit_paid`: `"deposit"`, `amount_due` = `deposit_amount`
+  3. `balance > 0`: `"balance"`, `amount_due` = `balance`
+  4. otherwise `"none"`, `amount_due` = 0
+- The page offers "I've paid" (→ `POST /api/public/bookings/:id/paid` with the token) only when `due` is `"deposit"`.
