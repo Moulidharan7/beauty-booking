@@ -180,7 +180,7 @@ function renderWelcome(mode) {
   $('#root').replaceChildren(h('div', { class: 'welcome' },
     h('div', { class: 'hero' },
       h('img', { src: '/app/icons/icon-192.png', alt: '' }),
-      h('h1', {}, 'Your bookings app'),
+      h('h1', {}, 'Glowbook'),
       h('p', { class: 'mute' }, 'Bookings, deposits and clients, all in one place.')),
     h('div', { class: 'install-slot' }),
     seg, formBox));
@@ -207,11 +207,11 @@ function loginForm() {
     () => ({ phone: normPhone(phone.value), password: pw.value }));
 }
 function signupForm() {
-  const name = h('input', { autocomplete: 'name', required: true, placeholder: 'Priya' });
-  const biz = h('input', { autocomplete: 'organization', required: true, placeholder: 'Priya Beauty' });
+  const name = h('input', { autocomplete: 'name', required: true, placeholder: 'e.g. Lakshmi' });
+  const biz = h('input', { autocomplete: 'organization', required: true, placeholder: 'e.g. Bridal Glow' });
   const phone = h('input', { type: 'tel', inputmode: 'numeric', autocomplete: 'tel', required: true, placeholder: '98765 43210' });
   const pw = h('input', { type: 'password', autocomplete: 'new-password', required: true, minlength: 8 });
-  const upi = h('input', { autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', placeholder: 'priya@okhdfcbank' });
+  const upi = h('input', { autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', placeholder: 'name@okhdfcbank' });
   return authForm([
     ...field('Your name', name), ...field('Business name', biz), ...field('Mobile number', phone),
     ...field('Password', pw, 'At least 8 characters.'),
@@ -574,7 +574,7 @@ async function viewMore() {
 function settingsCard(me) {
   const f = {
     business: h('input', { value: me.business, required: true }),
-    upi: h('input', { value: me.upi_id || '', placeholder: 'priya@okhdfcbank', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' }),
+    upi: h('input', { value: me.upi_id || '', placeholder: 'name@okhdfcbank', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' }),
     wa: h('input', { type: 'tel', inputmode: 'numeric', value: me.client_whatsapp || '', placeholder: me.phone }),
     rule: h('select', {}, RULES.map(([v, l]) => h('option', { value: v, selected: v === (me.deposit_rule || 'new_and_noshow') }, l))),
     home: h('input', { type: 'checkbox', checked: !!me.home_visit }),

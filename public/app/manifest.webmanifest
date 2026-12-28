@@ -1,7 +1,7 @@
 {
   "id": "/app/",
-  "name": "Zari – bookings & advances",
-  "short_name": "Zari",
+  "name": "Glowbook – bookings & advances",
+  "short_name": "Glowbook",
   "description": "Your bookings, deposits and clients in one place.",
   "start_url": "/app/",
   "scope": "/app/",

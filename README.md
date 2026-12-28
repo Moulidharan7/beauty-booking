@@ -1,4 +1,4 @@
-# Zari (working name)
+# Glowbook (working name)
 
 Booking and UPI deposits for home-visit and bridal beauticians in Bangalore.
 

@@ -14,6 +14,8 @@ Not a marketplace. A tool the business owner pays a flat monthly fee for.
 - **Decided:** owner app is an **installable PWA** (no Play Store for now); clients book via a plain link `/b/<slug>`.
 - **Decided:** no payment gateway in V1. UPI link straight to the owner + client "I've paid" + smart deposit rule + balance tracking.
 - **Decided:** demo first, then interviews. Hosting: laptop + free Cloudflare tunnel (demo), Oracle Always Free VM (pilot).
+- **Decided:** product working name **Glowbook** (trademark/domain not checked yet). Demo business: "Bridal Glow".
+- **Decided:** owner app install: one-tap install page now; **Google Play listing (Trusted Web Activity) at pilot start** (closed-test period needed first). Clients always use the plain link.
 - Full plan: `docs/PLAN-V1.md`. API: `docs/API.md`. Team rules: `docs/CONVENTIONS.md`.
 
 ## Open decision: which profession (pick ONE before building)
