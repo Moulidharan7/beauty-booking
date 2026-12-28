@@ -447,6 +447,11 @@ function balanceMsg(b) {
   return `Hi ${b.customer_name}, the balance for your ${b.service_name} on ${prettyDate(b.date)} is ${rupee(b.balance)}. ` +
     `Pay by UPI: ${payLink(b, b.balance, `Booking #${b.id} balance`)} (or UPI ID: ${S.me.upi_id}). Thank you! – ${S.me.business}`;
 }
+// Before the appointment day: ask for the whole balance up front (same /p/ pay page).
+function advanceMsg(b) {
+  return `Hi ${b.customer_name}, to confirm your ${b.service_name} on ${prettyDate(b.date)} you can pay ${rupee(b.balance)} in advance here: ` +
+    `${payLink(b, b.balance, `Booking #${b.id}`)} (UPI ID: ${S.me.upi_id}). Thank you! – ${S.me.business}`;
+}
 function rebookMsg(name) {
   return `Hi ${name}, it's been a while! Would you like to book your next appointment? ${bookingLink()} – ${S.me.business}`;
 }
@@ -467,7 +472,11 @@ function bookingCard(b, opts = {}) {
   const claimed = b.payment_claimed && !b.deposit_paid && open;
   const depositDue = b.deposit_amount > 0 && !b.deposit_paid && open;
   const collectable = b.balance > 0 && !b.paid_in_full && (open || b.status === 'completed');
-  const dayCome = b.date <= todayIST(); // done / no-show / balance only on or after the appointment day
+  const dayCome = b.date <= todayIST(); // done / no-show only on or after the appointment day
+  // Before the day the owner can take the money in advance. Not while a deposit is still outstanding: the
+  // pay page would ask for the deposit, and a pending booking whose deposit isn't marked loses its hold
+  // even if paid_in_full is set. "Mark deposit received" comes first there.
+  const advance = open && !dayCome && collectable && !depositDue;
   const act = (label, body, cls = '', confirmText, yes = label) => h('button', { class: cls, onclick: async (e) => {
     const btn = e.currentTarget;
     if (confirmText && !(await ask({ title: confirmText, yes, no: 'Go back', danger: cls === 'plain' }))) return;
@@ -488,15 +497,19 @@ function bookingCard(b, opts = {}) {
     no: null }) }, `Check the ${rupee(b.deposit_amount)} deposit first`);
   const balanceBtn = () => {
     if (b.payment_claimed && !b.deposit_paid) return checkDeposit();
-    if (!dayCome) return null;
+    if (!dayCome && !advance) return null;
+    const label = dayCome ? '💬 Send balance link' : '💬 Request advance payment';
     return S.me.upi_id
-      ? waBtn('💬 Send balance link', b.customer_phone, balanceMsg(b))
-      : h('button', { class: 'ghost', onclick: () => ask({ title: 'Add your UPI ID', text: 'Add your UPI ID in More → Business settings to send balance links.', no: null }) }, '💬 Send balance link');
+      ? waBtn(label, b.customer_phone, dayCome ? balanceMsg(b) : advanceMsg(b))
+      : h('button', { class: 'ghost', onclick: () => ask({ title: 'Add your UPI ID', text: 'Add your UPI ID in More → Business settings to send payment links.', no: null }) }, label);
   };
 
   const primary = [
     depositDue && act('Mark deposit received', { deposit_paid: true }, claimed ? 'okb' : ''),
     open && b.status === 'pending' && !(b.deposit_amount > 0) && act('Confirm', { status: 'confirmed' }),
+    // On/after the day "Done & paid" records the payment, so "Record payment" is only shown before it.
+    advance && act('Record payment', { paid_in_full: true }, 'ghost',
+      `Record ${rupee(b.balance)} received for ${b.service_name}?`, 'Yes, received'),
     open && dayCome && act('Done & paid', { status: 'completed', paid_in_full: true }, 'ghost',
       `Mark ${b.service_name} as done and ${rupee(b.balance)} received?`, 'Yes, done & paid'),
     b.status === 'completed' && collectable && act('Mark paid in full', { paid_in_full: true }),
