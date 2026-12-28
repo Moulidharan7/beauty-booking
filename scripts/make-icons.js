@@ -1,5 +1,5 @@
-// Writes placeholder PNG app icons into public/app/icons/ using only node:zlib.
-// Brand colour background + white circle with a brand-coloured tick. Swap in a real logo later.
+// Writes the Glowbook PNG app icons into public/app/icons/ using only node:zlib.
+// The mark (a stylised "G" with a sparkle on a brand-colour glow) is built from simple geometry below.
 // Usage: node scripts/make-icons.js
 const fs = require('node:fs');
 const path = require('node:path');
@@ -43,10 +43,27 @@ function png(size, pixel) {
 }
 
 // --- the drawing, in unit coordinates (0..1) ---
-function segDist(px, py, ax, ay, bx, by) {
-  const dx = bx - ax, dy = by - ay;
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+// Glowbook mark: a white stylised "G" (thick ring, open at the upper right, with a crossbar) and a
+// four-point sparkle in the opening, on a brand background that glows lighter towards the centre.
+// Everything stays inside the maskable safe zone (radius 0.4 from the centre).
+const GLOW = [0xd9, 0x4a, 0x86]; // lighter brand pink at the centre of the glow
+const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
+const G = { cx: 0.47, cy: 0.53, ro: 0.25, ri: 0.155, gapFrom: 0, gapTo: 55 }; // gap angles, degrees, y up
+function inG(u, v) {
+  const dx = u - G.cx, dy = G.cy - v, r = Math.hypot(dx, dy), half = (G.ro - G.ri) / 2, mid = (G.ro + G.ri) / 2;
+  const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
+  const ring = r >= G.ri && r <= G.ro && !(ang > G.gapFrom && ang < G.gapTo);
+  // Round cap on the upper end of the ring.
+  const a = (G.gapTo * Math.PI) / 180;
+  const cap = Math.hypot(dx - mid * Math.cos(a), dy - mid * Math.sin(a)) <= half;
+  // Crossbar: from just right of the centre to the outer edge, top edge on the centre line.
+  const bar = dx >= 0.01 && dx <= G.ro && dy <= 0 && dy >= -(G.ro - G.ri);
+  return ring || cap || bar;
+}
+function inSparkle(u, v) { // astroid-like 4-point star
+  const sx = 0.715, sy = 0.285, s = 0.085;
+  const x = Math.abs(u - sx) / s, y = Math.abs(v - sy) / s;
+  return Math.sqrt(x) + Math.sqrt(y) <= 1;
 }
 // Returns [rgb, alpha] at a point. `rounded` = transparent rounded corners (for "any" icons).
 function shade(u, v, rounded) {
@@ -54,11 +71,9 @@ function shade(u, v, rounded) {
     const r = 0.22, cx = Math.min(Math.max(u, r), 1 - r), cy = Math.min(Math.max(v, r), 1 - r);
     if (Math.hypot(u - cx, v - cy) > r) return [BRAND, 0];
   }
-  // Circle fits inside the maskable safe zone (radius 0.4 of the icon).
-  if (Math.hypot(u - 0.5, v - 0.5) > 0.3) return [BRAND, 1];
-  const w = 0.045; // half stroke width of the tick
-  const tick = Math.min(segDist(u, v, 0.37, 0.51, 0.46, 0.60), segDist(u, v, 0.46, 0.60, 0.64, 0.41));
-  return [tick < w ? BRAND : WHITE, 1];
+  if (inG(u, v) || inSparkle(u, v)) return [WHITE, 1];
+  const t = Math.max(0, 1 - Math.hypot(u - 0.5, v - 0.45) / 0.6);
+  return [mix(BRAND, GLOW, t * t), 1];
 }
 function draw(size, rounded) {
   const S = 4; // 4x4 supersampling for smooth edges

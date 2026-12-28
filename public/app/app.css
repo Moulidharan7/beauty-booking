@@ -93,6 +93,48 @@ button:disabled{opacity:.5}
 .hero h1{font-size:1.5rem;margin-top:10px}
 .steps{margin:8px 0 0;padding-left:22px}.steps li{margin:4px 0}
 
+/* ---------- install screen ---------- */
+.install{height:100%;overflow-y:auto;overscroll-behavior-y:contain;display:flex;flex-direction:column;align-items:center;text-align:center;
+  padding:calc(44px + var(--st)) calc(22px + var(--sr)) calc(16px + var(--sb)) calc(22px + var(--sl));
+  background:radial-gradient(140% 55% at 50% 0%,#f9dbe7,var(--bg) 75%)}
+.install>*{width:100%;max-width:420px}
+.inst-hero img{width:104px;height:104px;border-radius:26px;box-shadow:0 10px 28px rgba(179,38,95,.35)}
+.inst-hero h1{font-size:2.1rem;margin-top:16px;letter-spacing:-.01em}
+.inst-hero p{font-size:1.1rem;color:var(--mute);margin:6px 0 0}
+.install.steps-on{padding-top:calc(20px + var(--st))}
+.steps-on .inst-hero{display:flex;align-items:center;gap:12px;text-align:left}
+.steps-on .inst-hero img{width:56px;height:56px;border-radius:14px;box-shadow:0 4px 12px rgba(179,38,95,.3)}
+.steps-on .inst-hero h1{font-size:1.4rem;margin:0}.steps-on .inst-hero p{font-size:.9rem;margin:0}
+.steps-on .inst-body{padding-top:16px;justify-content:flex-start}
+.inst-body{flex:1 0 auto;display:flex;flex-direction:column;justify-content:center;padding:28px 0 12px}
+.inst-body>p{margin:12px 0 0}
+.inst-btn{width:100%;min-height:62px;font-size:1.25rem;border-radius:16px;box-shadow:0 8px 20px rgba(179,38,95,.35)}
+.linkish{background:none!important;color:var(--mute);text-decoration:underline;font-weight:400;font-size:.95rem;min-height:48px;flex:0 0 auto}
+.linkish:active{color:var(--ink)}
+.isteps{list-style:none;margin:0;padding:0;text-align:left}
+.isteps li{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;margin:0 0 12px}
+.ist-head{display:flex;align-items:center;gap:10px;font-size:1.1rem}
+.ist-n{flex:0 0 auto;width:30px;height:30px;border-radius:50%;background:var(--brand);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:.95rem}
+.ist-hint{margin:4px 0 0 40px}
+.inline-ico svg,.mock svg{width:1.2em;height:1.2em;vertical-align:-.2em}
+.inline-ico{color:#007aff}
+.mock{background:#f1f3f4;border-radius:12px;padding:10px;margin-top:12px}
+.mock-bar{display:flex;align-items:center;gap:8px}
+.mock-bar.ios{justify-content:space-around}
+.mock-url{flex:1 1 auto;min-width:0;background:#fff;border-radius:99px;height:34px;display:flex;align-items:center;padding:0 12px;font-size:.8rem;color:#5f6368;overflow:hidden;white-space:nowrap}
+.mock-dim{color:#9aa0a6;font-size:1.3rem;width:34px;text-align:center}
+.mock-hit{flex:0 0 auto;width:40px;height:40px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.4rem;color:#202124;
+  box-shadow:0 0 0 3px var(--brand);animation:pulse 1.4s ease-in-out infinite}
+.mock-hit.blue{color:#007aff}
+@keyframes pulse{50%{box-shadow:0 0 0 3px var(--brand),0 0 0 9px rgba(179,38,95,.22)}}
+.mock-menu{background:#fff;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.12);padding:4px 0;margin-left:auto;width:78%}
+.mock-menu.ios{width:100%}
+.mock-menu div{padding:9px 14px;font-size:.9rem;color:#80868b;display:flex;align-items:center;gap:10px}
+.mock-menu .on{color:var(--ink);font-weight:700;background:var(--brand-l);box-shadow:inset 0 0 0 2px var(--brand);border-radius:8px;margin:2px 4px}
+.inst-done{width:84px;height:84px;margin:0 auto 12px;border-radius:50%;background:var(--ok);color:#fff;font-size:2.8rem;font-weight:700;display:flex;align-items:center;justify-content:center}
+.inst-body h2{font-size:1.4rem}
+@media (prefers-reduced-motion:reduce){.mock-hit{animation:none}}
+
 /* ---------- overlays: pages, sheets, dialogs ---------- */
 .page{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;flex-direction:column;animation:slide .18s ease-out}
 .page .scroll::after{height:calc(32px + var(--sb))}
