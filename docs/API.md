@@ -122,7 +122,8 @@ Rules:
   - Only `force: true` (a boolean) overrides a clash.
 - **PATCH:**
   - `deposit_paid: true` on a `pending` booking (and no `status` sent) makes it `confirmed`.
-  - **Any** change from `pending` to `confirmed`, including an explicit `status: "confirmed"`, re-checks the slot. If it now overlaps another blocking booking or block, return **409 + clash** unless `force: true`.
+  - **Any** change from `pending`, `cancelled` or `no_show` to `confirmed` (confirming, or "Reopen"), including an explicit `status: "confirmed"`, re-checks the slot. If it now overlaps another blocking booking or block, return **409 + clash** unless `force: true`.
+  - `status: "completed"` or `"no_show"` on a booking dated **after today (IST)** gives **400** "You can mark this after the appointment day." (nothing is saved). `paid_in_full` alone is allowed any day.
   - "Done & paid" = `{ status: "completed", paid_in_full: true }`.
 - **Clash 409 body:**
   ```json
