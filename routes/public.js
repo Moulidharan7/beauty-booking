@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const express = require('express');
 const db = require('../db');
 const { MAX_DAYS_AHEAD, HOLD_MINUTES } = require('../lib/config');
-const { hm, isDate, nowIST, addDays } = require('../lib/time');
+const { hm, fmt, isDate, nowIST, addDays } = require('../lib/time');
 const { normPhone, clean } = require('../lib/validate');
 const { limit } = require('../lib/rateLimit');
 const { availableSlots, findClash } = require('../lib/slots');
@@ -70,6 +70,33 @@ const sameToken = (a, b) => {
   const x = Buffer.from(String(a)), y = Buffer.from(String(b));
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 };
+
+// What the client still owes. Cancelled or paid-in-full bookings owe nothing. ("Done & paid" sets
+// paid_in_full without deposit_paid, so paid_in_full must win over an unpaid deposit.)
+function amountDue(row, balance) {
+  if (row.status === 'cancelled' || row.paid_in_full) return { due: 'none', amount_due: 0 };
+  if (row.deposit_amount > 0 && !row.deposit_paid) return { due: 'deposit', amount_due: row.deposit_amount };
+  if (balance > 0) return { due: 'balance', amount_due: balance };
+  return { due: 'none', amount_due: 0 };
+}
+
+// Client pay page (/p/:id?t=<token>). Only this booking's payment facts: never the client's phone,
+// address, notes or other bookings.
+r.get('/public/bookings/:id', limit('payview', 60, 60_000), (req, res) => {
+  const notFound = () => res.status(404).json({ error: 'Booking not found.' });
+  const token = req.query.t;
+  if (typeof token !== 'string' || !token || !/^\d+$/.test(req.params.id)) return notFound();
+  const row = db.prepare('SELECT * FROM bookings WHERE id = ?').get(Number(req.params.id));
+  if (!row || !row.client_token || !sameToken(token, row.client_token)) return notFound();
+  const p = db.prepare('SELECT business, upi_id, client_whatsapp FROM providers WHERE id = ?').get(row.provider_id);
+  const balance = row.paid_in_full ? 0 : row.price - (row.deposit_paid ? row.deposit_amount : 0);
+  res.json({
+    id: row.id, business: p.business, service_name: row.service_name, date: row.date, start: fmt(row.start_min),
+    price: row.price, deposit_amount: row.deposit_amount, deposit_paid: !!row.deposit_paid, paid_in_full: !!row.paid_in_full,
+    balance, status: row.status, payment_claimed: !!row.payment_claimed_at,
+    upi_id: p.upi_id, client_whatsapp: p.client_whatsapp, ...amountDue(row, balance),
+  });
+});
 
 // Client says "I've paid". Stops the hold from expiring; the owner still confirms the money.
 r.post('/public/bookings/:id/paid', limit('paid', 20, 60_000), (req, res) => {

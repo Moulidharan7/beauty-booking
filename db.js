@@ -85,6 +85,8 @@ addColumn('bookings', 'client_token', "TEXT NOT NULL DEFAULT ''");              
 addColumn('bookings', 'payment_claimed_at', 'TEXT');                                // client tapped "I've paid"
 addColumn('bookings', 'payment_ref', "TEXT NOT NULL DEFAULT ''");                   // optional last 4 of UPI ref
 addColumn('bookings', 'paid_in_full', 'INTEGER NOT NULL DEFAULT 0');
+// Every booking needs a client token for its pay page (/p/:id?t=...). Older owner-added rows have ''.
+db.exec("UPDATE bookings SET client_token = lower(hex(randomblob(16))) WHERE client_token = ''");
 db.exec('CREATE INDEX IF NOT EXISTS idx_bookings_phone ON bookings(provider_id, customer_phone)');
 
 module.exports = db;

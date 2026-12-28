@@ -36,14 +36,23 @@ function normPhone(v) {
 function upiLink(amount, note) {
   return `upi://pay?pa=${encodeURIComponent(S.me.upi_id)}&pn=${encodeURIComponent(S.me.business)}&am=${amount}&cu=INR&tn=${encodeURIComponent(note)}`;
 }
+// Client pay page (https, so WhatsApp makes it tappable; upi:// links usually aren't). The upi:// link
+// is only a fallback for a booking without a token, which shouldn't happen after the db.js backfill.
+function payLink(b, amount, note) {
+  return b.pay_token ? `${location.origin}/p/${b.id}?t=${b.pay_token}` : upiLink(amount, note);
+}
 function spinner() { return h('div', { class: 'spinner', 'aria-label': 'Loading' }); }
 function field(label, input, hint) { return [h('label', {}, label), input, hint && h('div', { class: 'mute small', style: 'margin-top:4px' }, hint)]; }
 
 let toastTimer;
-function toast(msg) {
+// action = { label, run }: adds a button (e.g. Undo) and keeps the toast up longer.
+function toast(msg, action) {
   const t = $('#toast');
-  t.textContent = msg; t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  const hide = () => t.classList.remove('show', 'act');
+  t.replaceChildren(msg);
+  if (action) t.append(h('button', { class: 'toast-btn', onclick: () => { hide(); action.run(); } }, action.label));
+  t.classList.toggle('act', !!action); t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(hide, action ? 6000 : 2600);
 }
 
 async function copyText(text, btn) {
@@ -265,17 +274,25 @@ function offlineBox() {
 }
 
 // ---------- booking card + actions ----------
-async function patchBooking(b, body, btn) {
+// PATCH a booking. On a 409 clash, offers "Save anyway". After a change, the toast offers Undo, which
+// PATCHes back the previous status / deposit_paid / paid_in_full (itself without another Undo).
+async function patchBooking(b, body, btn, { undo = true } = {}) {
   if (btn) btn.disabled = true;
   const send = (extra) => req('PATCH', '/api/bookings/' + b.id, { ...body, ...extra });
-  try { await send(); if (btn) btn.disabled = false; toast('Saved ✓'); refresh(); return; }
+  const prev = { status: b.status, deposit_paid: b.deposit_paid, paid_in_full: b.paid_in_full };
+  const saved = () => {
+    if (undo) toast('Saved ✓', { label: 'Undo', run: () => patchBooking({ ...b, ...body }, prev, null, { undo: false }) });
+    else toast('Undone ✓');
+    refresh();
+  };
+  try { await send(); if (btn) btn.disabled = false; saved(); return; }
   catch (e) {
     if (btn) btn.disabled = false;
     if (e.status === 401) return;
     if (e.status !== 409) { tellError(e); return; }
     const ok = await ask({ title: 'Time clash', text: e.message + '. Save anyway?', yes: 'Save anyway', no: 'Go back' });
     if (!ok) return;
-    try { await send({ force: true }); toast('Saved ✓'); refresh(); } catch (e2) { if (e2.status !== 401) tellError(e2); }
+    try { await send({ force: true }); saved(); } catch (e2) { if (e2.status !== 401) tellError(e2); }
   }
 }
 
@@ -286,13 +303,13 @@ function confirmMsg(b) {
   let m = `Hi ${b.customer_name}, your ${b.service_name} is booked for ${prettyDate(b.date)} at ${prettyTime(b.start)}.`;
   if (b.address) m += ` Address: ${b.address}.`;
   if (b.deposit_amount > 0 && !b.deposit_paid && S.me.upi_id) {
-    m += ` Please pay the ${rupee(b.deposit_amount)} deposit to confirm: ${upiLink(b.deposit_amount, `Booking #${b.id}`)} (UPI ID: ${S.me.upi_id}).`;
+    m += ` Please pay the ${rupee(b.deposit_amount)} deposit to confirm: ${payLink(b, b.deposit_amount, `Booking #${b.id}`)} (or UPI ID: ${S.me.upi_id}, note "Booking #${b.id}").`;
   }
   return m + ` See you then! – ${S.me.business}`;
 }
 function balanceMsg(b) {
   return `Hi ${b.customer_name}, the balance for your ${b.service_name} on ${prettyDate(b.date)} is ${rupee(b.balance)}. ` +
-    `Pay by UPI: ${upiLink(b.balance, `Booking #${b.id} balance`)} (UPI ID: ${S.me.upi_id}). Thank you! – ${S.me.business}`;
+    `Pay by UPI: ${payLink(b, b.balance, `Booking #${b.id} balance`)} (or UPI ID: ${S.me.upi_id}). Thank you! – ${S.me.business}`;
 }
 function rebookMsg(name) {
   return `Hi ${name}, it's been a while! Would you like to book your next appointment? ${bookingLink()} – ${S.me.business}`;
@@ -302,14 +319,22 @@ function waBtn(label, phone, text, cls = 'ghost') {
   return h('a', { class: 'btn ' + cls, href: waLink(phone, text), target: '_blank', rel: 'noopener' }, label);
 }
 
+// One line that always says where the money stands. Amounts are the server's (b.balance), never recomputed.
+function payStatus(b) {
+  if (b.paid_in_full) return h('div', { class: 'line ok' }, h('b', {}, `✓ Paid in full ${rupee(b.price)}`));
+  if (b.deposit_amount > 0 && b.deposit_paid) return h('div', { class: 'line' }, h('b', {}, `Deposit ${rupee(b.deposit_amount)} received – balance ${rupee(b.balance)}`));
+  return h('div', { class: 'line' }, h('b', {}, 'Not paid yet'), b.deposit_amount > 0 ? ` · ${rupee(b.deposit_amount)} deposit asked` : null);
+}
+
 function bookingCard(b, opts = {}) {
   const open = isOpen(b);
   const claimed = b.payment_claimed && !b.deposit_paid && open;
   const depositDue = b.deposit_amount > 0 && !b.deposit_paid && open;
   const collectable = b.balance > 0 && !b.paid_in_full && (open || b.status === 'completed');
-  const act = (label, body, cls = '', confirmText) => h('button', { class: cls, onclick: async (e) => {
+  const dayCome = b.date <= todayIST(); // done / no-show / balance only on or after the appointment day
+  const act = (label, body, cls = '', confirmText, yes = label) => h('button', { class: cls, onclick: async (e) => {
     const btn = e.currentTarget;
-    if (confirmText && !(await ask({ title: label + '?', text: confirmText, yes: label, no: 'Keep', danger: true }))) return;
+    if (confirmText && !(await ask({ title: confirmText, yes, no: 'Go back', danger: cls === 'plain' }))) return;
     patchBooking(b, body, btn);
   } }, label);
 
@@ -317,36 +342,45 @@ function bookingCard(b, opts = {}) {
   if (claimed) tags.push(h('div', { class: 'tag ok' }, `Client says paid ${rupee(b.deposit_amount)}` + (b.payment_ref ? ` · ref …${b.payment_ref}` : '')));
   if (b.hold_expired) tags.push(h('div', { class: 'tag bad' }, 'Hold expired · slot released'));
   if (b.needs_update) tags.push(h('div', { class: 'tag' }, 'Needs update: was it done?'));
-  if (b.deposit_amount > 0) {
-    tags.push(b.deposit_paid ? h('div', { class: 'line ok' }, `✓ Deposit ${rupee(b.deposit_amount)} received`)
-      : !claimed && h('div', { class: 'line mute' }, `Deposit ${rupee(b.deposit_amount)} not received`));
-  }
-  if (b.paid_in_full) tags.push(h('div', { class: 'line ok' }, '✓ Paid in full'));
-  else if (collectable) tags.push(h('div', { class: 'line' }, h('b', {}, `Balance to collect ${rupee(b.balance)}`)));
+  tags.push(payStatus(b));
+
+  // The client says she sent the deposit but it isn't marked yet: a balance link now would ask for the
+  // full price on top of it. Point the owner at checking the deposit first.
+  const checkDeposit = () => h('button', { class: 'ghost', onclick: () => ask({
+    title: `Check the ${rupee(b.deposit_amount)} deposit first`,
+    text: `${b.customer_name} says the ${rupee(b.deposit_amount)} deposit is paid. Check your UPI app, then tap 'Mark deposit received' — the balance will then be ${rupee(b.price - b.deposit_amount)}.`,
+    no: null }) }, `Check the ${rupee(b.deposit_amount)} deposit first`);
+  const balanceBtn = () => {
+    if (b.payment_claimed && !b.deposit_paid) return checkDeposit();
+    if (!dayCome) return null;
+    return S.me.upi_id
+      ? waBtn('💬 Send balance link', b.customer_phone, balanceMsg(b))
+      : h('button', { class: 'ghost', onclick: () => ask({ title: 'Add your UPI ID', text: 'Add your UPI ID in More → Business settings to send balance links.', no: null }) }, '💬 Send balance link');
+  };
 
   const primary = [
     depositDue && act('Mark deposit received', { deposit_paid: true }, claimed ? 'okb' : ''),
     open && b.status === 'pending' && !(b.deposit_amount > 0) && act('Confirm', { status: 'confirmed' }),
-    open && act('✓ Done & paid', { status: 'completed', paid_in_full: true }, depositDue ? 'ghost' : 'okb'),
-    b.status === 'completed' && collectable && act('Mark paid in full', { paid_in_full: true }, 'okb'),
+    open && dayCome && act('Done & paid', { status: 'completed', paid_in_full: true }, 'ghost',
+      `Mark ${b.service_name} as done and ${rupee(b.balance)} received?`, 'Yes, done & paid'),
+    b.status === 'completed' && collectable && act('Mark paid in full', { paid_in_full: true }),
+    !open && act('Reopen', { status: 'confirmed' }, 'ghost'),
   ];
   const contact = [
     h('a', { class: 'btn ghost', href: 'tel:' + b.customer_phone }, '📞 Call'),
     open && waBtn('💬 Remind', b.customer_phone, remindMsg(b)),
     open && b.source === 'owner' && waBtn('💬 Send confirmation', b.customer_phone, confirmMsg(b)),
-    collectable && (S.me.upi_id
-      ? waBtn('💬 Send balance link', b.customer_phone, balanceMsg(b))
-      : h('button', { class: 'ghost', onclick: () => ask({ title: 'Add your UPI ID', text: 'Add your UPI ID in More → Business settings to send balance links.', no: null }) }, '💬 Send balance link')),
+    collectable && balanceBtn(),
   ];
   const secondary = open ? [
-    act('Completed', { status: 'completed' }, 'plain'),
-    act('No-show', { status: 'no_show' }, 'plain', `Mark ${b.customer_name} as a no-show?`),
-    act('Cancel', { status: 'cancelled' }, 'plain', `Cancel ${b.customer_name}'s ${b.service_name}? The time becomes free again.`),
-  ] : [];
+    dayCome && act('Completed', { status: 'completed' }, 'plain'),
+    dayCome && act('No-show', { status: 'no_show' }, 'plain', `Mark ${b.customer_name} as a no-show?`, 'Yes, no-show'),
+    act('Cancel', { status: 'cancelled' }, 'plain', `Cancel ${b.customer_name}'s ${b.service_name}? The time becomes free again.`, 'Cancel booking'),
+  ].filter(Boolean) : [];
 
   const actions = h('div', { class: opts.compact ? 'hidden' : '' },
     h('div', { class: 'acts' }, ...primary.filter(Boolean), ...contact.filter(Boolean)),
-    secondary.length ? h('div', { class: 'acts three' }, ...secondary) : null);
+    secondary.length ? h('div', { class: 'acts' + (secondary.length === 3 ? ' three' : '') }, ...secondary) : null);
 
   const cls = 'card' + (claimed ? ' pin' : b.needs_update ? ' warn' : '') + (open || b.status === 'completed' ? '' : ' dim');
   return h('div', { class: cls },

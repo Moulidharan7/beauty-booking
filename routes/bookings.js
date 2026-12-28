@@ -1,4 +1,5 @@
 // Owner's bookings: list, add by hand, update status/payments. Owner: W1 (scheduling).
+const crypto = require('crypto');
 const express = require('express');
 const db = require('../db');
 const { PAST_OPEN_DAYS } = require('../lib/config');
@@ -54,14 +55,15 @@ r.post('/bookings', auth, (req, res) => {
     if (clash) return res.status(409).json(clash);
   }
   const info = db.prepare(`INSERT INTO bookings (provider_id, service_id, service_name, price, date, start_min, end_min,
-      customer_name, customer_phone, address, notes, deposit_amount, deposit_paid, status, source)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'confirmed','owner')`)
-    .run(p.id, s.id, s.name, s.price, b.date, start, end, name, phone, address, notes, s.deposit, b.deposit_paid ? 1 : 0);
+      customer_name, customer_phone, address, notes, deposit_amount, deposit_paid, status, source, client_token)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'confirmed','owner',?)`)
+    .run(p.id, s.id, s.name, s.price, b.date, start, end, name, phone, address, notes, s.deposit, b.deposit_paid ? 1 : 0,
+      crypto.randomBytes(16).toString('hex')); // for the client's pay page /p/:id?t=<token>
   res.json(bookingView(getBooking(info.lastInsertRowid, p.id)));
 });
 
 // Status / deposit / paid-in-full. Confirming a pending booking (e.g. a late deposit after the hold
-// expired) re-checks its slot and returns 409 + clash unless force: true.
+// expired) or reopening a cancelled / no-show one re-checks its slot and returns 409 + clash unless force: true.
 r.patch('/bookings/:id', auth, (req, res) => {
   const row = getBooking(req.params.id, req.providerId);
   if (!row) return res.status(404).json({ error: 'Not found.' });
@@ -72,8 +74,14 @@ r.patch('/bookings/:id', auth, (req, res) => {
   const full = b.paid_in_full === undefined ? row.paid_in_full : b.paid_in_full ? 1 : 0;
   let st = status;
   if (b.deposit_paid && row.status === 'pending' && b.status === undefined) st = 'confirmed';
+  // Completed / no-show only once the appointment day has come (stops a mis-tap on a future booking).
+  // paid_in_full stays allowed any day (e.g. paid in advance).
+  if ((st === 'completed' || st === 'no_show') && st !== row.status && row.date > nowIST().date)
+    return res.status(400).json({ error: 'You can mark this after the appointment day.' });
 
-  if (row.status === 'pending' && st === 'confirmed' && b.force !== true) {
+  // Confirming a booking that wasn't holding its slot (pending, or reopening a cancelled / no-show one)
+  // re-checks the slot.
+  if (['pending', 'cancelled', 'no_show'].includes(row.status) && st === 'confirmed' && b.force !== true) {
     const clash = findClash(getProvider(req.providerId), row.date, row.start_min, row.end_min, { excludeBookingId: row.id });
     if (clash) return res.status(409).json(clash);
   }

@@ -1,7 +1,7 @@
 // Original prototype behaviour (ported from test.js). Owner: lead. Workers add their own test files.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { client, MON, SUN } = require('./helpers');
+const { client, MON, SUN, addDays } = require('./helpers');
 
 const owner = client();
 const call = owner.call;
@@ -78,7 +78,8 @@ test('owner sees booking in API shape; marks deposit paid -> confirmed; cancel f
 });
 
 test('no-show is counted in the clients list', async () => {
-  const b = await anon('POST', `/api/public/${slug}/book`, { service_id: facial.id, date: MON, time: '14:00', name: 'Anita', phone: '9000000001', address: 'HSR' });
+  // owner-added on a past day: no-show is only allowed on/after the appointment day
+  const b = await call('POST', '/api/bookings', { service_id: facial.id, date: addDays(MON, -28), time: '14:00', name: 'Anita', phone: '9000000001', address: 'HSR' });
   await call('PATCH', `/api/bookings/${b.json.id}`, { status: 'no_show' });
   const clients = (await call('GET', '/api/clients')).json;
   assert.equal(clients.find((c) => c.phone === '9000000001').no_shows, 1);

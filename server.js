@@ -17,6 +17,8 @@ for (const name of ['auth', 'settings', 'services', 'bookings', 'blocks', 'clien
 
 // pretty URL: /b/<slug> -> client booking page
 app.get('/b/:slug', (req, res) => res.sendFile(path.join(__dirname, 'public', 'book.html')));
+// pretty URL: /p/<booking id>?t=<token> -> client pay page
+app.get('/p/:id', (req, res) => res.sendFile(path.join(__dirname, 'public', 'pay.html')));
 
 if (require.main === module) {
   const port = process.env.PORT || 3000;

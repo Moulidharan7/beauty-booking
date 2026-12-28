@@ -232,7 +232,7 @@ test('late deposit with no clash confirms normally; a block over a pending booki
 });
 
 test('paid_in_full: "Done & paid" sets completed and balance 0; can be undone', async () => {
-  const D = addDays(MON, 7);
+  const D = addDays(nowIST().date, -5); // completed is only allowed on/after the appointment day
   const party = A.byName('Party makeup');
   const b = (await add(A, { service_id: party.id, date: D, time: '10:00', name: 'Meera', phone: '9000000012', deposit_paid: true })).json;
   const get = async () => (await A.c.call('GET', `/api/bookings?from=${D}&to=${D}`)).json.find((x) => x.id === b.id);
@@ -254,10 +254,11 @@ test('paid_in_full: "Done & paid" sets completed and balance 0; can be undone', 
 test('client history: totals, Booking objects newest first, phone formats, 404', async () => {
   const O = await newOwner();
   const f = O.byName('Facial'), wax = O.byName('Waxing (full arms)');
-  const old = (await add(O, { service_id: f.id, date: MON, time: '10:00', ...person })).json;
-  const mid = (await add(O, { service_id: wax.id, date: TUE, time: '10:00', ...person })).json;
-  const cancelled = (await add(O, { service_id: f.id, date: WED, time: '10:00', ...person, name: 'Anita K' })).json;
-  await add(O, { service_id: f.id, date: WED, time: '14:00', name: 'Someone else', phone: '9000000008' });
+  const D0 = addDays(nowIST().date, -10); // past days: completed / no-show are only allowed on/after the day
+  const old = (await add(O, { service_id: f.id, date: D0, time: '10:00', ...person })).json;
+  const mid = (await add(O, { service_id: wax.id, date: addDays(D0, 1), time: '10:00', ...person })).json;
+  const cancelled = (await add(O, { service_id: f.id, date: addDays(D0, 2), time: '10:00', ...person, name: 'Anita K' })).json;
+  await add(O, { service_id: f.id, date: addDays(D0, 2), time: '14:00', name: 'Someone else', phone: '9000000008' });
   await O.c.call('PATCH', `/api/bookings/${old.id}`, { status: 'completed' });
   await O.c.call('PATCH', `/api/bookings/${mid.id}`, { status: 'no_show' });
   await O.c.call('PATCH', `/api/bookings/${cancelled.id}`, { status: 'cancelled' });
@@ -303,4 +304,48 @@ test("another owner can't see, delete or be affected by your blocks, bookings or
   assert.equal((await add(B, { service_id: bf.id, date: D, time: '11:00', ...person })).status, 200);
   const yb = await B.c.call('POST', '/api/blocks', { date: D, start: '10:30', end: '10:45' });
   assert.ok(!yb.json.clashes.some((b) => b.id === bk.id));
+});
+
+test('PATCH: completed / no-show refused before the appointment day; paid_in_full allowed any day', async () => {
+  const O = await newOwner();
+  const f = O.byName('Facial');
+  const today = nowIST().date;
+  const future = (await add(O, { service_id: f.id, date: addDays(today, 1), time: '10:00', ...person })).json;
+  for (const status of ['completed', 'no_show']) {
+    const r = await O.c.call('PATCH', `/api/bookings/${future.id}`, { status });
+    assert.equal(r.status, 400, status);
+    assert.equal(r.json.error, 'You can mark this after the appointment day.');
+  }
+  assert.equal((await O.c.call('PATCH', `/api/bookings/${future.id}`, { status: 'completed', paid_in_full: true })).status, 400);
+  const row = () => db.prepare('SELECT status, paid_in_full FROM bookings WHERE id = ?').get(future.id);
+  assert.deepEqual({ ...row() }, { status: 'confirmed', paid_in_full: 0 }); // nothing half-saved
+  assert.equal((await O.c.call('PATCH', `/api/bookings/${future.id}`, { paid_in_full: true })).status, 200);
+  assert.equal(row().paid_in_full, 1);
+  assert.equal((await O.c.call('PATCH', `/api/bookings/${future.id}`, { status: 'cancelled' })).status, 200);
+
+  // today and past are fine
+  for (const [date, status] of [[today, 'completed'], [addDays(today, -1), 'no_show']]) {
+    const b = (await add(O, { service_id: f.id, date, time: '06:00', ...person })).json;
+    assert.equal((await O.c.call('PATCH', `/api/bookings/${b.id}`, { status })).status, 200, `${date} ${status}`);
+  }
+});
+
+test('PATCH: reopening a cancelled or no-show booking re-checks its slot (409 unless force)', async () => {
+  const O = await newOwner();
+  const f = O.byName('Facial');
+  const D = addDays(nowIST().date, -3);
+  const first = (await add(O, { service_id: f.id, date: D, time: '10:00', ...person })).json;
+  await O.c.call('PATCH', `/api/bookings/${first.id}`, { status: 'cancelled' });
+  const taker = (await add(O, { service_id: f.id, date: D, time: '10:00', name: 'Rekha', phone: '9000000002' })).json;
+  const r = await O.c.call('PATCH', `/api/bookings/${first.id}`, { status: 'confirmed' });
+  assert.equal(r.status, 409);
+  assert.equal(r.json.clash.id, taker.id);
+  assert.equal((await O.c.call('PATCH', `/api/bookings/${first.id}`, { status: 'confirmed', force: true })).status, 200);
+
+  await O.c.call('PATCH', `/api/bookings/${taker.id}`, { status: 'no_show' });
+  // first now holds the slot again, so reopening the no-show clashes too
+  assert.equal((await O.c.call('PATCH', `/api/bookings/${taker.id}`, { status: 'confirmed' })).status, 409);
+  // a free slot reopens fine; undoing "Done & paid" (completed -> confirmed) needs no re-check
+  await O.c.call('PATCH', `/api/bookings/${first.id}`, { status: 'completed', paid_in_full: true });
+  assert.equal((await O.c.call('PATCH', `/api/bookings/${first.id}`, { status: 'confirmed', paid_in_full: false })).status, 200);
 });
