@@ -73,9 +73,10 @@ button:disabled{opacity:.5}
 .seg{display:flex;background:var(--grey);border-radius:12px;padding:4px;gap:4px;margin:12px 0}
 .seg button{flex:1 1 0;background:transparent;color:var(--mute)}
 .seg button.on{background:#fff;color:var(--brand);box-shadow:0 1px 3px rgba(0,0,0,.1)}
-.hours{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px 8px;align-items:center;margin:6px 0}
-.hours label.check{margin:0;min-width:74px}
-.hours input[type=time]{padding:8px}
+.hours{display:grid;grid-template-columns:62px minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:center;margin:6px 0}
+.hours label.check{margin:0;gap:6px}
+.hours input[type=time]{min-width:0;padding:8px 6px;text-align:center}
+.hours input[type=time]::-webkit-calendar-picker-indicator{display:none}
 .list-btn{display:block;width:100%;text-align:left;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:8px 0;font-weight:400}
 .list-btn:active{background:var(--brand-l)}
 .sugg{border:1px solid var(--line);border-radius:10px;margin-top:4px;overflow:hidden}

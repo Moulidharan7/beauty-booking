@@ -34,8 +34,7 @@ function normPhone(v) {
   return d;
 }
 function upiLink(amount, note) {
-  const pa = encodeURIComponent(S.me.upi_id).replace(/%40/g, '@');
-  return `upi://pay?pa=${pa}&pn=${encodeURIComponent(S.me.business)}&am=${amount}&cu=INR&tn=${encodeURIComponent(note)}`;
+  return `upi://pay?pa=${encodeURIComponent(S.me.upi_id)}&pn=${encodeURIComponent(S.me.business)}&am=${amount}&cu=INR&tn=${encodeURIComponent(note)}`;
 }
 function spinner() { return h('div', { class: 'spinner', 'aria-label': 'Loading' }); }
 function field(label, input, hint) { return [h('label', {}, label), input, hint && h('div', { class: 'mute small', style: 'margin-top:4px' }, hint)]; }
@@ -269,7 +268,7 @@ function offlineBox() {
 async function patchBooking(b, body, btn) {
   if (btn) btn.disabled = true;
   const send = (extra) => req('PATCH', '/api/bookings/' + b.id, { ...body, ...extra });
-  try { await send(); toast('Saved ✓'); refresh(); return; }
+  try { await send(); if (btn) btn.disabled = false; toast('Saved ✓'); refresh(); return; }
   catch (e) {
     if (btn) btn.disabled = false;
     if (e.status === 401) return;
@@ -761,7 +760,7 @@ function blockPage() {
       body.replaceChildren(h('div', { class: 'card warn' },
         h('h2', {}, 'Time blocked ✓'),
         h('p', {}, `${plural(clashes.length, 'booking')} fall inside this time. They were not cancelled. Contact the client or cancel them.`)),
-      ...clashes.map((b) => bookingCard(b, { showDate: true })),
+      ...clashes.map((b) => bookingCard(b, { showDate: true, compact: true })),
       h('button', { class: 'plain wide', onclick: () => closeLayer() }, 'Done'));
     } catch (x) { save.disabled = false; if (x.status !== 401) err.textContent = x.message; }
   } },
