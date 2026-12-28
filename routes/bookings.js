@@ -1,4 +1,5 @@
 // Owner's bookings: list, add by hand, update status/payments. Owner: W1 (scheduling).
+const crypto = require('crypto');
 const express = require('express');
 const db = require('../db');
 const { PAST_OPEN_DAYS } = require('../lib/config');
@@ -54,9 +55,10 @@ r.post('/bookings', auth, (req, res) => {
     if (clash) return res.status(409).json(clash);
   }
   const info = db.prepare(`INSERT INTO bookings (provider_id, service_id, service_name, price, date, start_min, end_min,
-      customer_name, customer_phone, address, notes, deposit_amount, deposit_paid, status, source)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'confirmed','owner')`)
-    .run(p.id, s.id, s.name, s.price, b.date, start, end, name, phone, address, notes, s.deposit, b.deposit_paid ? 1 : 0);
+      customer_name, customer_phone, address, notes, deposit_amount, deposit_paid, status, source, client_token)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'confirmed','owner',?)`)
+    .run(p.id, s.id, s.name, s.price, b.date, start, end, name, phone, address, notes, s.deposit, b.deposit_paid ? 1 : 0,
+      crypto.randomBytes(16).toString('hex')); // for the client's pay page /p/:id?t=<token>
   res.json(bookingView(getBooking(info.lastInsertRowid, p.id)));
 });
 
