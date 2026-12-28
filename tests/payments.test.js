@@ -1,40 +1,11 @@
 // Payments: per-service deposits, smart deposit rule, "I've paid", stats, settings. Owner: W2.
-const { test, before, after } = require('node:test');
+const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { MON, addDays } = require('./helpers');
+const { client, newOwner, MON, addDays } = require('./helpers');
 const db = require('../db');
 
-// helpers.js doesn't export its base URL, so listen on the same app (same in-memory DB) ourselves.
-let base, server;
-before(() => new Promise((r) => { server = require('../server').listen(0, () => { base = `http://127.0.0.1:${server.address().port}`; r(); }); }));
-after(() => server.close());
-
-// Public calls with their own fake client IP (server trusts X-Forwarded-For from loopback),
-// so the per-IP rate limits on /book and /paid don't trip across tests.
-let ipSeq = 0;
-const nextIp = () => `10.0.${Math.floor(++ipSeq / 250)}.${ipSeq % 250}`;
-const anonFrom = async (ip, method, url, body, cookie) => {
-  const r = await fetch(base + url, {
-    method, headers: { 'content-type': 'application/json', 'x-forwarded-for': ip, ...(cookie ? { cookie } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  return { status: r.status, json: await r.json().catch(() => null), setCookie: r.headers.get('set-cookie') };
-};
-const pub = (method, url, body) => anonFrom(nextIp(), method, url, body);
-
-// Like helpers.newOwner(), but signs up from its own fake IP (signup allows 10/min per IP).
-let ownerSeq = 0;
-async function newOwner(overrides = {}) {
-  const ip = nextIp();
-  const phone = `81${String(++ownerSeq).padStart(8, '0')}`;
-  const su = await anonFrom(ip, 'POST', '/api/signup', { name: 'Priya', business: `Pay Salon ${ownerSeq}`, phone, password: 'password1', upi_id: 'priya@okhdfcbank', ...overrides });
-  if (su.status !== 200) throw new Error('signup failed: ' + JSON.stringify(su.json));
-  const cookie = su.setCookie.split(';')[0];
-  const c = { call: async (m, u, b) => { const r = await anonFrom(ip, m, u, b, cookie); delete r.setCookie; return r; } };
-  const me = (await c.call('GET', '/api/me')).json;
-  const services = (await c.call('GET', '/api/services')).json;
-  return { c, me, slug: me.slug, services, byName: (n) => services.find((x) => x.name === n) };
-}
+// Each helpers client() has its own fake IP, so a fresh one per public call keeps the per-IP limits out of the way.
+const pub = (method, url, body) => client().call(method, url, body);
 
 let phoneSeq = 0;
 const newPhone = () => `70000${String(++phoneSeq).padStart(5, '0')}`;
@@ -179,9 +150,9 @@ test("I've paid: owner-added booking (empty token) can't be claimed", async () =
 });
 
 test("I've paid is rate-limited per IP", async () => {
-  const ip = '10.9.9.9';
+  const c = client();
   let last;
-  for (let i = 0; i < 25; i++) last = await anonFrom(ip, 'POST', '/api/public/bookings/1/paid', { token: 'x' });
+  for (let i = 0; i < 25; i++) last = await c.call('POST', '/api/public/bookings/1/paid', { token: 'x' });
   assert.equal(last.status, 429);
 });
 
@@ -210,6 +181,18 @@ test("I've paid after the hold expired: ok if the slot is still free, 409 if som
   assert.equal((await pub('POST', `/api/public/bookings/${taken.id}/paid`, { token: taken.token })).status, 409);
   assert.equal(db.prepare('SELECT payment_claimed_at FROM bookings WHERE id = ?').get(taken.id).payment_claimed_at, null);
   assert.equal((await pub('POST', `/api/public/bookings/${free.id}/paid`, { token: free.token })).status, 200);
+});
+
+test("I've paid after the hold expired: 409 if the owner blocked that time meanwhile", async () => {
+  const o = await newOwner();
+  const party = o.byName('Party makeup');
+  const b = (await book(o, party, '11:00')).json;
+  db.prepare("UPDATE bookings SET created_at = datetime('now', '-2 hours') WHERE id = ?").run(b.id);
+  assert.equal((await o.c.call('POST', '/api/blocks', { date: MON, start: '12:00', end: '13:00', reason: 'Wedding' })).status, 200);
+  const r = await pub('POST', `/api/public/bookings/${b.id}/paid`, { token: b.token });
+  assert.equal(r.status, 409);
+  assert.equal(r.json.error, 'Your hold expired and the slot was taken. Please message the owner on WhatsApp with your payment.');
+  assert.equal(db.prepare('SELECT payment_claimed_at FROM bookings WHERE id = ?').get(b.id).payment_claimed_at, null);
 });
 
 test('stats: month_earned = money collected; awaiting_confirmation', async () => {

@@ -6,7 +6,7 @@ const { MAX_DAYS_AHEAD, HOLD_MINUTES } = require('../lib/config');
 const { hm, isDate, nowIST, addDays } = require('../lib/time');
 const { normPhone, clean } = require('../lib/validate');
 const { limit } = require('../lib/rateLimit');
-const { availableSlots, BLOCKING } = require('../lib/slots');
+const { availableSlots, findClash } = require('../lib/slots');
 const { getProviderBySlug, publicProvider } = require('../lib/providers');
 const { holdExpired } = require('../lib/bookingView');
 
@@ -89,15 +89,12 @@ r.post('/public/bookings/:id/paid', limit('paid', 20, 60_000), (req, res) => {
   if (row.status === 'cancelled') return res.status(409).json({ error: 'This booking was cancelled. Please message the owner on WhatsApp.' });
 
   // Claiming makes the booking hold its slot again. If the hold already expired and someone else has
-  // booked over it meanwhile, don't create a double booking: send the client to the owner instead.
-  // Check + update are synchronous (no await), like booking. (Doesn't look at blocks: the owner's own time-off
-  // doesn't cancel bookings either.)
+  // booked over it (or the owner blocked that time) meanwhile, don't create a double booking: send the
+  // client to the owner instead. Check + update are synchronous (no await), like booking.
   if (holdExpired(row)) {
-    const p = db.prepare('SELECT home_visit, travel_buffer_minutes FROM providers WHERE id = ?').get(row.provider_id);
-    const buf = p.home_visit ? p.travel_buffer_minutes : 0;
-    const clash = db.prepare(`SELECT 1 FROM bookings WHERE provider_id = ? AND date = ? AND id != ? AND ${BLOCKING}
-        AND start_min < ? AND ? < end_min + ?`).get(row.provider_id, row.date, row.id, row.end_min + buf, row.start_min, buf);
-    if (clash) return res.status(409).json({ error: 'Your hold expired and the slot was taken. Please message the owner on WhatsApp with your payment.' });
+    const p = db.prepare('SELECT * FROM providers WHERE id = ?').get(row.provider_id);
+    if (findClash(p, row.date, row.start_min, row.end_min, { excludeBookingId: row.id }))
+      return res.status(409).json({ error: 'Your hold expired and the slot was taken. Please message the owner on WhatsApp with your payment.' });
   }
   db.prepare("UPDATE bookings SET payment_claimed_at = datetime('now'), payment_ref = ? WHERE id = ? AND payment_claimed_at IS NULL").run(ref, row.id);
   res.json({ ok: true });
