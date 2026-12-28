@@ -7,6 +7,8 @@ app.disable('x-powered-by');
 // Behind the Cloudflare tunnel (demo) or Caddy (pilot), use the real client IP for rate limiting.
 app.set('trust proxy', 'loopback');
 app.use(express.json({ limit: '50kb' }));
+// The old owner dashboard was replaced by the installable owner app at /app/.
+app.get('/dashboard.html', (req, res) => res.redirect(301, '/app/'));
 app.use(express.static(path.join(__dirname, 'public')));
 
 for (const name of ['auth', 'settings', 'services', 'bookings', 'blocks', 'clients', 'stats', 'public']) {

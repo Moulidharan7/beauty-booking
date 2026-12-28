@@ -46,7 +46,7 @@ cd ../wt-<wp> && npm install && npm test
 | W3 Owner app (PWA) | `feat/owner-app` | `public/app/**` (new), `scripts/make-icons.js` |
 | W4 Client page + demo tools | `feat/client-demo` | `public/book.html`, `public/index.html`, `public/common.js`, `public/style.css`, `scripts/seed-demo.js`, `scripts/reset-password.js`, `README.md`, `package.json` |
 
-`public/dashboard.html` is the old owner screen. It stays until W3's app is merged, then the lead removes it.
+The old `public/dashboard.html` was removed after W3's app was merged; `/dashboard.html` now redirects to `/app/`.
 
 ## Handy facts
 - Run: `npm start` (port 3000, `data.db`). Tests: `npm test` (in-memory DB per test file).
