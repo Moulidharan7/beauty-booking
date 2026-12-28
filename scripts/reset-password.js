@@ -1,6 +1,6 @@
 // Reset an owner's password and log them out everywhere.
 // Usage: node scripts/reset-password.js <phone> [newPassword]
-//        DB_PATH=demo.db node scripts/reset-password.js 9999999999 demo1234
+//        DEMO=1 DB_PATH=demo.db node scripts/reset-password.js 5550000000 demo1234
 // If no password is given, a random one is generated and printed.
 const crypto = require('crypto');
 

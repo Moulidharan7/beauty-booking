@@ -100,3 +100,13 @@ test('settings: invalid hours rejected', async () => {
   assert.equal((await call('PUT', '/api/settings', { ...base, hours: { ...me.hours, mon: { open: '19:00', close: '10:00' } } })).status, 400);
   assert.equal((await call('PUT', '/api/settings', base)).status, 200);
 });
+
+test('555 demo numbers are rejected normally and accepted only in demo mode (DEMO=1)', () => {
+  const { normPhone } = require('../lib/validate');
+  const { execFileSync } = require('node:child_process');
+  assert.equal(normPhone('5550010001'), null);
+  assert.equal(normPhone('9000010001'), '9000010001');
+  const demo = execFileSync(process.execPath, ['-e', "process.stdout.write(String(require('./lib/validate').normPhone('5550010001')))"],
+    { cwd: require('node:path').join(__dirname, '..'), env: { ...process.env, DEMO: '1' } }).toString();
+  assert.equal(demo, '5550010001');
+});

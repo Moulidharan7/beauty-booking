@@ -30,7 +30,7 @@ npm run demo
 This rebuilds `demo.db` with sample data (dates relative to today) and starts the app on it.
 Your real `data.db` is not touched.
 
-- Owner app: http://localhost:3000/app/ (log in with **9999999999** / **demo1234**)
+- Owner app: http://localhost:3000/app/ (log in with **5550000000** / **demo1234**)
 - Client booking page: http://localhost:3000/b/bridal-glow
 
 `npm run seed` only rebuilds `demo.db`, without starting the server. Run it again any time to reset the demo.
@@ -57,4 +57,4 @@ node scripts/reset-password.js <phone> [newPassword]
 
 - Without `newPassword`, a random one is generated and printed.
 - The owner is logged out on all devices.
-- It uses `data.db` by default. For the demo database: `DB_PATH=demo.db node scripts/reset-password.js 9999999999 demo1234`
+- It uses `data.db` by default. For the demo database: `DEMO=1 DB_PATH=demo.db node scripts/reset-password.js 5550000000 demo1234`

@@ -15,7 +15,7 @@ const { hm, nowIST, addDays, dayKey } = require('../lib/time');
 const { hashPassword } = require('../lib/auth');
 const { DEFAULT_SERVICES, slugify } = require('../lib/providers');
 
-const LOGIN = { phone: '9999999999', password: 'demo1234' };
+const LOGIN = { phone: '5550000000', password: 'demo1234' };
 const today = nowIST().date;
 
 // ---- owner -------------------------------------------------------------------------------------
@@ -48,19 +48,19 @@ const minsAgo = (m) => utc(Date.now() - m * 60000);
 // created some days before the booking date (but never in the future)
 const createdBefore = (date, days) => utc(Math.min(Date.now() - 3600000, Date.parse(addDays(date, -days) + 'T05:30:00Z')));
 
-// ---- clients (fake 90000-numbers so a stray WhatsApp tap reaches no one real) -------------------
+// ---- clients (555-numbers: Indian mobiles start with 6-9, so these can never reach a real person; accepted only when DEMO=1) -------------------
 const C = {
-  anita: ['Anita Rao', '9000010001', 'Flat 302, Sai Residency, 27th Main, HSR Layout Sector 2'],
-  kavya: ['Kavya Reddy', '9000010002', '14, 12th Cross, Indiranagar 2nd Stage'],
-  meera: ['Meera Iyer', '9000010003', '88, 5th Block, Koramangala'],
-  divya: ['Divya Shetty', '9000010004', '41, 9th Main, Jayanagar 4th Block'],
-  sneha: ['Sneha Nair', '9000010005', 'Tower B 1204, Prestige Shantiniketan, Whitefield'],
-  lakshmi: ['Lakshmi Gowda', '9000010006', '7, Bull Temple Road, Basavanagudi'],
-  pooja: ['Pooja Sharma', '9000010007', '23, 2nd Stage, BTM Layout'],
-  rekha: ['Rekha Kumar', '9000010008', 'Flat 5A, Brigade Lakeview, Marathahalli'],
-  fathima: ['Fathima Begum', '9000010009', '12, Mosque Road, Frazer Town'],
-  nandini: ['Nandini Murthy', '9000010010', '19, 15th Cross, Malleshwaram'],
-  ayesha: ['Ayesha Khan', '9000010011', 'Villa 9, Brigade Millennium, JP Nagar 7th Phase'],
+  anita: ['Anita Rao', '5550010001', 'Flat 302, Sai Residency, 27th Main, HSR Layout Sector 2'],
+  kavya: ['Kavya Reddy', '5550010002', '14, 12th Cross, Indiranagar 2nd Stage'],
+  meera: ['Meera Iyer', '5550010003', '88, 5th Block, Koramangala'],
+  divya: ['Divya Shetty', '5550010004', '41, 9th Main, Jayanagar 4th Block'],
+  sneha: ['Sneha Nair', '5550010005', 'Tower B 1204, Prestige Shantiniketan, Whitefield'],
+  lakshmi: ['Lakshmi Gowda', '5550010006', '7, Bull Temple Road, Basavanagudi'],
+  pooja: ['Pooja Sharma', '5550010007', '23, 2nd Stage, BTM Layout'],
+  rekha: ['Rekha Kumar', '5550010008', 'Flat 5A, Brigade Lakeview, Marathahalli'],
+  fathima: ['Fathima Begum', '5550010009', '12, Mosque Road, Frazer Town'],
+  nandini: ['Nandini Murthy', '5550010010', '19, 15th Cross, Malleshwaram'],
+  ayesha: ['Ayesha Khan', '5550010011', 'Villa 9, Brigade Millennium, JP Nagar 7th Phase'],
 };
 
 const insBooking = db.prepare(`INSERT INTO bookings (provider_id, service_id, service_name, price, date, start_min, end_min,
