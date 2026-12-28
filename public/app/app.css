@@ -104,6 +104,8 @@ button:disabled{opacity:.5}
 @keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
 #toast{position:fixed;left:50%;bottom:calc(var(--tabh) + 90px + var(--sb));transform:translateX(-50%);background:#1f1a1c;color:#fff;padding:10px 16px;border-radius:10px;font-size:.95rem;z-index:50;max-width:90%;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.show{opacity:1}
+#toast.act{display:flex;align-items:center;gap:12px;pointer-events:auto}
+#toast .toast-btn{min-height:36px;padding:6px 12px;background:transparent;color:#ffb3d1;border:1px solid #ffb3d1;font-size:.9rem}
 .splash{height:100%;display:flex;align-items:center;justify-content:center}
 .spinner{width:36px;height:36px;border:4px solid var(--line);border-top-color:var(--brand);border-radius:50%;animation:spin .8s linear infinite;margin:24px auto}
 @keyframes spin{to{transform:rotate(360deg)}}
