@@ -6,7 +6,7 @@ const { hm, isDate, isTime, nowIST, addDays } = require('../lib/time');
 const { normPhone, clean } = require('../lib/validate');
 const { auth } = require('../lib/auth');
 const { bookingView } = require('../lib/bookingView');
-const { findClash, DAY_END } = require('../lib/slots');
+const { findClash, isRealDate, DAY_END } = require('../lib/slots');
 const { getProvider } = require('../lib/providers');
 
 const r = express.Router();
@@ -42,7 +42,7 @@ r.post('/bookings', auth, (req, res) => {
   const s = db.prepare('SELECT * FROM services WHERE id = ? AND provider_id = ? AND active = 1').get(b.service_id, p.id);
   const name = clean(b.name, 60), phone = normPhone(b.phone), address = clean(b.address, 300), notes = clean(b.notes, 300);
   if (!s) return res.status(400).json({ error: 'Please pick a service.' });
-  if (!isDate(String(b.date)) || !isTime(String(b.time))) return res.status(400).json({ error: 'Please pick a valid date and time.' });
+  if (!isRealDate(String(b.date)) || !isTime(String(b.time))) return res.status(400).json({ error: 'Please pick a valid date and time.' });
   if (!name) return res.status(400).json({ error: "Please enter the client's name." });
   if (!phone) return res.status(400).json({ error: 'Enter a valid 10-digit mobile number.' });
   const start = hm(b.time), end = start + s.duration_minutes;

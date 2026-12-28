@@ -5,7 +5,7 @@ const { hm, fmt, isDate, isTime, nowIST, addDays } = require('../lib/time');
 const { clean } = require('../lib/validate');
 const { auth } = require('../lib/auth');
 const { bookingView } = require('../lib/bookingView');
-const { BLOCKING, DAY_END } = require('../lib/slots');
+const { BLOCKING, DAY_END, isRealDate } = require('../lib/slots');
 
 const r = express.Router();
 const MAX_BLOCK_DAYS = 31;
@@ -27,9 +27,9 @@ r.get('/blocks', auth, (req, res) => {
 // One row per day. Bookings already inside the block are kept and returned in `clashes`.
 r.post('/blocks', auth, (req, res) => {
   const b = req.body || {};
-  if (!isDate(String(b.date))) return res.status(400).json({ error: 'Please pick a valid date.' });
+  if (!isRealDate(String(b.date))) return res.status(400).json({ error: 'Please pick a valid date.' });
   const endDate = b.end_date === undefined || b.end_date === null || b.end_date === '' ? b.date : b.end_date;
-  if (!isDate(String(endDate)) || endDate < b.date) return res.status(400).json({ error: 'The end date must be on or after the start date.' });
+  if (!isRealDate(String(endDate)) || endDate < b.date) return res.status(400).json({ error: 'The end date must be on or after the start date.' });
   const days = [];
   for (let d = b.date; d <= endDate; d = addDays(d, 1)) {
     days.push(d);
