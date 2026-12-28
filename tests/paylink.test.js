@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { client, newOwner, MON, addDays } = require('./helpers');
 const db = require('../db');
+const { nowIST } = require('../lib/time');
 
 const pub = (method, url, body) => client().call(method, url, body);
 let phoneSeq = 0;
@@ -87,7 +88,7 @@ test('due: deposit unpaid, deposit paid with balance, paid in full, cancelled, n
   assert.equal((await view(depPaid)).json.balance, 2000);
 
   // "Done & paid" sets paid_in_full but not deposit_paid: nothing is due
-  const full = (await ownerAdd(o, party, '16:00')).json;
+  const full = (await ownerAdd(o, party, '16:00', { date: addDays(nowIST().date, -2) })).json; // done: only on/after the day
   await o.c.call('PATCH', `/api/bookings/${full.id}`, { status: 'completed', paid_in_full: true });
   assert.deepEqual(await due(full), ['none', 0]);
 

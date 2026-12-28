@@ -63,7 +63,7 @@ r.post('/bookings', auth, (req, res) => {
 });
 
 // Status / deposit / paid-in-full. Confirming a pending booking (e.g. a late deposit after the hold
-// expired) re-checks its slot and returns 409 + clash unless force: true.
+// expired) or reopening a cancelled / no-show one re-checks its slot and returns 409 + clash unless force: true.
 r.patch('/bookings/:id', auth, (req, res) => {
   const row = getBooking(req.params.id, req.providerId);
   if (!row) return res.status(404).json({ error: 'Not found.' });
@@ -74,8 +74,14 @@ r.patch('/bookings/:id', auth, (req, res) => {
   const full = b.paid_in_full === undefined ? row.paid_in_full : b.paid_in_full ? 1 : 0;
   let st = status;
   if (b.deposit_paid && row.status === 'pending' && b.status === undefined) st = 'confirmed';
+  // Completed / no-show only once the appointment day has come (stops a mis-tap on a future booking).
+  // paid_in_full stays allowed any day (e.g. paid in advance).
+  if ((st === 'completed' || st === 'no_show') && st !== row.status && row.date > nowIST().date)
+    return res.status(400).json({ error: 'You can mark this after the appointment day.' });
 
-  if (row.status === 'pending' && st === 'confirmed' && b.force !== true) {
+  // Confirming a booking that wasn't holding its slot (pending, or reopening a cancelled / no-show one)
+  // re-checks the slot.
+  if (['pending', 'cancelled', 'no_show'].includes(row.status) && st === 'confirmed' && b.force !== true) {
     const clash = findClash(getProvider(req.providerId), row.date, row.start_min, row.end_min, { excludeBookingId: row.id });
     if (clash) return res.status(409).json(clash);
   }
