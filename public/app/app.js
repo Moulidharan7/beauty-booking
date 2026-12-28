@@ -133,8 +133,17 @@ function page(title, body, ...actions) {
 }
 
 // ---------- install (Android prompt / iOS steps) ----------
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; updateInstall(); });
-window.addEventListener('appinstalled', () => { deferredPrompt = null; updateInstall(); toast('App installed'); });
+let promptWaiters = []; // resolvers waiting for beforeinstallprompt (see waitForPrompt)
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); deferredPrompt = e;
+  promptWaiters.slice().forEach((done) => done(true));
+  updateInstall();
+  if (inst && inst.mode === 'manual') drawInstall(); // the one-tap button can come back
+});
+window.addEventListener('appinstalled', () => {
+  deferredPrompt = null; updateInstall();
+  if (inst) setInstall('done'); else toast('App installed');
+});
 
 function installCard() {
   if (isStandalone()) return null;
@@ -166,9 +175,136 @@ function updateInstall() {
   document.querySelectorAll('.install-slot').forEach((s) => s.replaceChildren(installCard() || ''));
 }
 
+// ---------- install screen: the first thing a logged-out visitor sees in a browser ----------
+// Goal: "tap once -> app installed". Android/Chrome: the button opens Chrome's own install dialog.
+// iPhone: there is no install API, so the button shows two illustrated steps (Share -> Add to Home Screen).
+// Skipped when running installed, and for the rest of the tab session after "Continue in browser".
+const SKIP_INSTALL = 'glowbook-browser';
+let inst = null; // { box, mode } while the install screen is showing
+const inAppBrowser = () => /FBAN|FBAV|Instagram|Line\/|; wv\)/i.test(navigator.userAgent);
+function skipInstall(set) {
+  try { if (set) sessionStorage.setItem(SKIP_INSTALL, '1'); return !!sessionStorage.getItem(SKIP_INSTALL); }
+  catch { return !!set; }
+}
+
+// Static SVG icon (no user data). h() makes HTML elements, so SVG needs createElementNS.
+function svgIcon(...paths) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(NS, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2',
+    'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) s.setAttribute(k, v);
+  for (const d of paths) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); s.append(p); }
+  return s;
+}
+const shareIcon = () => svgIcon('M8 9H6v11h12V9h-2', 'M12 3v12', 'M8 7l4-4 4 4');
+const addHomeIcon = () => svgIcon('M8 4h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z', 'M12 8v8', 'M8 12h8');
+
+function renderInstall() {
+  ui = null;
+  const box = h('div', { class: 'inst-body' });
+  inst = { box, mode: 'start' };
+  $('#root').replaceChildren(h('div', { class: 'install' },
+    h('div', { class: 'inst-hero' },
+      h('img', { src: '/app/icons/icon-192.png', alt: '' }),
+      h('div', {}, h('h1', {}, 'Glowbook'), h('p', {}, 'Bookings & UPI advances for beauticians'))),
+    box,
+    h('button', { class: 'linkish', onclick: () => { skipInstall(true); renderWelcome('login'); } }, 'Continue in browser instead')));
+  drawInstall();
+}
+function setInstall(mode) { if (inst) { inst.mode = mode; drawInstall(); } }
+function drawInstall() {
+  const views = { start: instStart, waiting: instWaiting, manual: instManual, ios: instIOS, done: instDone };
+  inst.box.replaceChildren(...[views[inst.mode]()].flat().filter(Boolean));
+  const screen = inst.box.parentNode;
+  if (screen) { screen.classList.toggle('steps-on', inst.mode === 'manual' || inst.mode === 'ios'); screen.scrollTop = 0; }
+}
+
+const installBtn = () => h('button', { class: 'inst-btn', onclick: installClick }, 'Install Glowbook');
+function instStart() {
+  return [installBtn(), h('p', { class: 'mute' }, `Free. Takes a few seconds. No ${isIOS() ? 'App' : 'Play'} Store needed.`)];
+}
+function instWaiting() {
+  return [spinner(), h('p', { class: 'mute' }, 'Getting ready…')];
+}
+
+async function installClick() {
+  if (isIOS()) { setInstall('ios'); return; }
+  if (deferredPrompt) { runPrompt(); return; }
+  // Chrome fires beforeinstallprompt a moment after the page (and service worker) load. Wait briefly:
+  // a prompt that arrives within ~2.5 s can still use this tap (Chrome allows ~5 s of user activation).
+  setInstall('waiting');
+  const got = await waitForPrompt(2500);
+  if (!inst || inst.mode !== 'waiting') return;
+  if (got) runPrompt(); else setInstall('manual');
+}
+function waitForPrompt(ms) {
+  return new Promise((resolve) => {
+    const done = (v) => { clearTimeout(t); promptWaiters = promptWaiters.filter((f) => f !== done); resolve(v); };
+    const t = setTimeout(() => done(false), ms);
+    promptWaiters.push(done);
+  });
+}
+async function runPrompt() {
+  const p = deferredPrompt; deferredPrompt = null;
+  try { await p.prompt(); }
+  catch { deferredPrompt = p; setInstall('start'); return; } // e.g. the tap's activation ran out: tap again
+  let outcome;
+  try { ({ outcome } = await p.userChoice); } catch {}
+  if (!inst) return;
+  // 'accepted': Chrome is installing. appinstalled usually follows; show the result now either way.
+  setInstall(outcome === 'accepted' ? 'done' : 'start');
+}
+
+// One numbered step card: title, optional hint, and an illustration.
+function instStep(n, title, hint, art) {
+  return h('li', {}, h('div', { class: 'ist-head' }, h('span', { class: 'ist-n' }, String(n)), h('b', {}, title)),
+    hint && h('div', { class: 'mute small ist-hint' }, hint), art);
+}
+const openInFirst = (browser) => inAppBrowser() && h('div', { class: 'card warn small' },
+  `This link opened inside another app. First tap ⋮ or ⋯ and choose “Open in ${browser}”.`);
+
+function instManual() {
+  const chromeBar = h('div', { class: 'mock' }, h('div', { class: 'mock-bar' },
+    h('span', { class: 'mock-url' }, '🔒 ' + location.host), h('span', { class: 'mock-hit' }, '⋮')));
+  const chromeMenu = h('div', { class: 'mock' }, h('div', { class: 'mock-menu' },
+    h('div', {}, 'New tab'), h('div', {}, 'Bookmarks'),
+    h('div', { class: 'on' }, '⬇ Install app'), h('div', {}, 'Settings')));
+  return [
+    deferredPrompt && installBtn(),
+    openInFirst('Chrome'),
+    h('ol', { class: 'isteps' },
+      instStep(1, 'Tap ⋮ at the top right of Chrome', null, chromeBar),
+      instStep(2, 'Tap “Install app”', 'Or “Add to Home screen”, then “Install”.', chromeMenu)),
+    h('p', { class: 'mute small' }, 'Already installed? Open Glowbook from your home screen.'),
+  ];
+}
+
+function instIOS() {
+  const safariBar = h('div', { class: 'mock' }, h('div', { class: 'mock-bar ios' },
+    h('span', { class: 'mock-dim' }, '‹'), h('span', { class: 'mock-dim' }, '›'),
+    h('span', { class: 'mock-hit blue' }, shareIcon()), h('span', { class: 'mock-dim' }, '▢'), h('span', { class: 'mock-dim' }, '⧉')));
+  const shareSheet = h('div', { class: 'mock' }, h('div', { class: 'mock-menu ios' },
+    h('div', {}, 'Copy'), h('div', {}, 'Add to Reading List'),
+    h('div', { class: 'on' }, h('span', { class: 'grow' }, 'Add to Home Screen'), addHomeIcon())));
+  return [
+    openInFirst('Safari'),
+    h('ol', { class: 'isteps' },
+      instStep(1, h('span', {}, 'Tap the Share button ', h('span', { class: 'inline-ico' }, shareIcon())),
+        'At the bottom of Safari. On newer iPhones tap ••• first.', safariBar),
+      instStep(2, 'Tap “Add to Home Screen”, then “Add”', 'Scroll down the list if you don’t see it.', shareSheet)),
+  ];
+}
+
+function instDone() {
+  return [h('div', { class: 'inst-done', 'aria-hidden': 'true' }, '✓'),
+    h('h2', {}, 'Installed ✓'),
+    h('p', {}, 'Open Glowbook from your home screen.'),
+    h('p', { class: 'mute small' }, 'The icon can take a few seconds to appear.')];
+}
+
 // ---------- welcome: log in / create account ----------
 function renderWelcome(mode) {
-  ui = null;
+  ui = null; inst = null;
   const formBox = h('div');
   const seg = h('div', { class: 'seg' });
   const show = (m) => {
@@ -819,9 +955,10 @@ async function boot() {
       $('#root').querySelector('button').onclick = boot;
       return;
     }
-    renderWelcome('login');
+    if (isStandalone() || skipInstall()) renderWelcome('login'); else renderInstall();
     return;
   }
+  inst = null;
   clearLayers();
   S.tab = 'today'; S.calFrom = null;
   renderShell();

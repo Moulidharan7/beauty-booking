@@ -3,7 +3,7 @@
 // - NEVER caches /api/ responses: no client data is stored on the phone, nothing goes stale.
 // - Shell files are served from cache and refreshed in the background, so changes arrive on the
 //   next open. Bump VERSION when you change the shell to drop the old cache in one go.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = 'owner-app-' + VERSION;
 const SHELL = [
   '/app/',
