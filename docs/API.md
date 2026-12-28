@@ -32,10 +32,9 @@ If you need to change a shape, ask the lead first. Don't change it silently.
   "deposit_rule": "new_and_noshow"
 }
 ```
-`deposit_percent` is still in the response today. 🔧 W2 removes it.
 
 ## Settings (W2)
-`PUT /api/settings` 🔧. Body:
+`PUT /api/settings` ✅. Body:
 ```json
 { "business": "...", "upi_id": "", "slot_minutes": 30, "travel_buffer_minutes": 30, "home_visit": true,
   "hours": { "mon": {"open":"10:00","close":"19:00"}, "sun": null },
@@ -51,18 +50,22 @@ Validation:
 - `client_whatsapp` a valid phone or `""`
 - valid UPI or `""`
 
-`deposit_percent` is no longer accepted or needed. **Deposits are only collected when `upi_id` is set.**
+`deposit_percent` is gone (ignored if sent). **Deposits are only collected when `upi_id` is set.**
+- If `client_whatsapp` or `deposit_rule` is **left out**, the stored value is kept.
+- `client_whatsapp` is saved normalised (no +91 or spaces).
 
 ## Services (W2)
 | Method & path | Body | Response |
 |---|---|---|
 | `GET /api/services` ✅ | none | `[{ id, name, price, duration_minutes, deposit }]` |
-| `POST /api/services` 🔧 | `{ name, price, duration_minutes, deposit }` | `{ id }` |
-| `PUT /api/services/:id` 🔧 | same as POST | `{ ok: true }` |
+| `POST /api/services` ✅ | `{ name, price, duration_minutes, deposit }` | `{ id }` |
+| `PUT /api/services/:id` ✅ | same as POST | `{ ok: true }` |
 | `DELETE /api/services/:id` ✅ | none | `{ ok: true }` (soft delete) |
 
 Rules:
 - `deposit` is an integer, 0 ≤ deposit ≤ price. 0 means no deposit.
+- **A missing `deposit` counts as 0, so always send it on PUT** or it resets.
+- PUT on a removed service gives 404.
 - Defaults on signup:
 
 | Service | Price | Duration | Deposit |
@@ -105,22 +108,29 @@ Returned by every owner booking endpoint. Built by `lib/bookingView.js`.
 ## Bookings (W1)
 | Method & path | Body / query | Response |
 |---|---|---|
-| `GET /api/bookings` ✅🔧 | `?from&to` optional | `[Booking]` sorted by date, start. **No params (🔧 W1):** today..today+14 **plus** past `pending`/`confirmed` from the last 60 days. **With from/to:** exactly that range |
-| `POST /api/bookings` 🔧 | `{ service_id, date, time, name, phone, address?, notes?, deposit_paid?: bool, force?: bool }` | `Booking` (status `confirmed`, source `owner`, deposit_amount = service.deposit). 409 on clash (below) |
-| `PATCH /api/bookings/:id` ✅🔧 | `{ status?, deposit_paid?, paid_in_full?, force?: bool }` | `{ ok: true }`. 409 on clash |
+| `GET /api/bookings` ✅ | `?from&to` optional | `[Booking]` sorted by date, start. **No params:** today..today+14 **plus** past `pending`/`confirmed` from the last 60 days. **With from/to:** exactly that range |
+| `POST /api/bookings` ✅ | `{ service_id, date, time, name, phone, address?, notes?, deposit_paid?: bool, force?: bool }` | `Booking` (status `confirmed`, source `owner`, deposit_amount = service.deposit). 409 on clash (below) |
+| `PATCH /api/bookings/:id` ✅ | `{ status?, deposit_paid?, paid_in_full?, force?: bool }` | `{ ok: true }`. 409 on clash |
 
 Rules:
 - **Owner add** ignores working hours and lead time, and allows past dates (to record walk-ins). It still checks clashes with other blocking bookings and blocks, including the travel buffer when `home_visit`.
+  - **Address is optional** for owner add, even with home visits.
+  - A booking that would end after midnight gets 400.
+  - Only `force: true` (a boolean) overrides a clash.
 - **PATCH:**
-  - `deposit_paid: true` on a `pending` booking (and no `status` sent) makes it `confirmed`. 🔧 If that booking's slot now overlaps another blocking booking or block, return **409 + clash** unless `force: true`.
+  - `deposit_paid: true` on a `pending` booking (and no `status` sent) makes it `confirmed`.
+  - **Any** change from `pending` to `confirmed`, including an explicit `status: "confirmed"`, re-checks the slot. If it now overlaps another blocking booking or block, return **409 + clash** unless `force: true`.
   - "Done & paid" = `{ status: "completed", paid_in_full: true }`.
 - **Clash 409 body:**
   ```json
   { "error": "Clashes with Waxing 3:30 PM–4:00 PM (incl. 30 min travel)", "clash": { "type": "booking", "id": 7, "date": "2027-01-04", "start": "15:30", "end": "16:00", "label": "Waxing – Rekha" } }
   ```
-  `type` is `booking` or `block`. For a block, `label` is its reason (or "Blocked").
+  - `type` is `booking` or `block`. For a block, `label` is its reason (or "Blocked").
+  - The "(incl. N min travel)" suffix appears only when the overlap is caused by the travel buffer alone.
+  - Block clashes read "Clashes with blocked time: <reason> (all day)" or "(2:00 PM–4:00 PM)".
+  - The earliest clash is reported.
 
-## Blocks (W1) 🔧
+## Blocks (W1) ✅
 | Method & path | Body / query | Response |
 |---|---|---|
 | `GET /api/blocks` | `?from&to` (default today..today+365) | `[{ id, date, start, end, start_min, end_min, all_day, reason }]` |
@@ -128,7 +138,9 @@ Rules:
 | `DELETE /api/blocks/:id` | none | `{ ok: true }` |
 
 Rules:
-- No `start`/`end` means a whole day (0–1440).
+- No `start`/`end` means a whole day (0–1440). Send both or neither. `end: "24:00"` means end of day.
+- **Blocks get no travel buffer.** A booking may end exactly when a block starts.
+- Past dates are allowed. Impossible dates (e.g. 2027-02-30) give 400.
 - `end_date` makes one row per day, at most 31 days.
 - Existing bookings inside the block are **not** cancelled. They're returned in `clashes` so the UI can warn.
 - Blocks make public slots unavailable and count as clashes for owner add.
@@ -137,34 +149,35 @@ Rules:
 | Method & path | Response |
 |---|---|
 | `GET /api/clients` ✅ | `[{ phone, name, visits, no_shows, last_visit, spent }]` (excludes cancelled) |
-| `GET /api/clients/:phone` 🔧 | `{ phone, name, visits, no_shows, spent, bookings: [Booking] }` (newest first); 404 if none |
+| `GET /api/clients/:phone` ✅ | `{ phone, name, visits, no_shows, spent, bookings: [Booking] }` (newest first; `bookings` includes cancelled; totals exclude cancelled; `name` = most recent name). `+91…` is accepted. 404 if none |
 
 ## Stats (W2)
 `GET /api/stats`:
 ```json
 { "today": 2, "upcoming": 9, "month_earned": 12400, "month_no_shows": 2, "deposits_kept": 1000, "awaiting_confirmation": 1 }
 ```
-- 🔧 `month_earned` = money collected this month. For each non-cancelled booking dated this month:
+- All month figures cover bookings dated **in the current IST calendar month only**.
+- `month_earned` = money collected this month. For each non-cancelled booking dated this month:
   - `paid_in_full` → price
   - else if `deposit_paid` → deposit_amount
-- 🔧 `awaiting_confirmation` = bookings with `payment_claimed` and not `deposit_paid`, status pending.
+- `awaiting_confirmation` = bookings with `payment_claimed` and not `deposit_paid`, status pending.
 
 ## Public: client booking page (W2; slots logic W1)
 | Method & path | Body / query | Response |
 |---|---|---|
-| `GET /api/public/:slug` ✅🔧 | none | `{ name, business, slug, upi_id, slot_minutes, travel_buffer_minutes, home_visit, hours, deposit_rule, client_whatsapp, services: [{id,name,price,duration_minutes,deposit}], today, max_date }`. **Never** `phone` |
-| `GET /api/public/:slug/slots` ✅ | `?service&date` | `{ slots: ["10:00", ...] }` (🔧 W1: respects blocks) |
-| `POST /api/public/:slug/book` ✅🔧 | `{ service_id, date, time, name, phone, address?, notes? }` | `{ id, token, deposit_amount, upi_id, upi_link, hold_minutes, client_whatsapp }`. 409 if slot taken |
-| `POST /api/public/bookings/:id/paid` 🔧 | `{ token, ref? }` | `{ ok: true }`. 404 if id/token don't match. Idempotent |
+| `GET /api/public/:slug` ✅ | none | `{ name, business, slug, upi_id, slot_minutes, travel_buffer_minutes, home_visit, hours, deposit_rule, client_whatsapp, services: [{id,name,price,duration_minutes,deposit}], today, max_date }`. **Never** `phone` |
+| `GET /api/public/:slug/slots` ✅ | `?service&date` | `{ slots: ["10:00", ...] }` (respects blocks) |
+| `POST /api/public/:slug/book` ✅ | `{ service_id, date, time, name, phone, address?, notes? }` | `{ id, token, deposit_amount, upi_id, upi_link, hold_minutes, client_whatsapp }`. 409 if slot taken |
+| `POST /api/public/bookings/:id/paid` ✅ | `{ token, ref? }` | `{ ok: true }`. 404 if id/token don't match. 400 bad ref. **409** (show the `error` text to the client) if the booking was cancelled, or the hold expired and the slot was taken. Idempotent (keeps the first claim time) |
 
 Rules:
-- **🔧 W2 deposit:**
+- **Deposit:**
   - `deposit_amount` = `service.deposit` when `upi_id` is set **and** the rule applies:
     - `all`: always
     - `none`: never
     - `new_and_noshow`: unless this phone has ≥1 `completed` booking **and** 0 `no_show` with this owner
   - Never reveal the client's history in the response. Only the amount.
 - `token`: random secret (≥16 bytes hex), stored in `bookings.client_token`. Only returned here.
-- `ref`: optional, exactly 4 digits, stored in `payment_ref`.
+- `ref`: optional, exactly 4 digits, **sent as a string** (`"0482"`), stored in `payment_ref`.
 - Claiming sets `payment_claimed_at`, and the hold then stops expiring (`lib/slots.js` BLOCKING).
 - `upi_link` format: `upi://pay?pa=<upi>&pn=<business>&am=<amount>&cu=INR&tn=Booking%20%23<id>`, or `null` when no deposit.

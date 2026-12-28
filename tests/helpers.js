@@ -7,12 +7,15 @@ let base, server;
 before(() => new Promise((r) => { server = app.listen(0, () => { base = `http://127.0.0.1:${server.address().port}`; r(); }); }));
 after(() => server.close());
 
-// A client with its own cookie jar, so tests can act as different owners / anonymous clients.
+// A client with its own cookie jar and its own fake IP (X-Forwarded-For is trusted from loopback),
+// so tests can act as different owners / anonymous clients without tripping per-IP rate limits.
+let ipSeq = 0;
 function client() {
   let cookie = '';
+  const ip = `10.0.${Math.floor(++ipSeq / 250)}.${ipSeq % 250 + 1}`;
   const call = async (method, url, body, { anon = false } = {}) => {
     const r = await fetch(base + url, {
-      method, headers: { 'content-type': 'application/json', ...(!anon && cookie ? { cookie } : {}) },
+      method, headers: { 'content-type': 'application/json', 'x-forwarded-for': ip, ...(!anon && cookie ? { cookie } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
     const sc = r.headers.get('set-cookie');
@@ -44,4 +47,6 @@ const addDays = (date, n) => new Date(Date.parse(date + 'T00:00:00Z') + n * 8640
 const MON = nextWeekday(1);
 const SUN = addDays(MON, -1);
 
-module.exports = { client, newOwner, nextWeekday, addDays, MON, SUN };
+const baseUrl = () => base; // for tests that need raw fetch
+
+module.exports = { client, newOwner, nextWeekday, addDays, MON, SUN, baseUrl };

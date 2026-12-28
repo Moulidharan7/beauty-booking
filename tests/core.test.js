@@ -95,7 +95,7 @@ test("another provider cannot touch this provider's bookings or services", async
 
 test('settings: invalid hours rejected', async () => {
   const me = (await call('GET', '/api/me')).json;
-  const base = { business: me.business, upi_id: me.upi_id, deposit_percent: 20, slot_minutes: 30, travel_buffer_minutes: 30, home_visit: true, hours: me.hours };
+  const base = { business: me.business, upi_id: me.upi_id, slot_minutes: 30, travel_buffer_minutes: 30, home_visit: true, hours: me.hours };
   assert.equal((await call('PUT', '/api/settings', { ...base, hours: { ...me.hours, mon: { open: '19:00', close: '10:00' } } })).status, 400);
   assert.equal((await call('PUT', '/api/settings', base)).status, 200);
 });
