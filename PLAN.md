@@ -9,7 +9,12 @@ Not a marketplace. A tool the business owner pays a flat monthly fee for.
 - We do NOT compete with Urban Company. It sells new customers and takes a commission. We sell software for a professional's own existing clients, flat monthly fee.
 - Delivery apps are out: three-sided marketplace, logistics, DoorDash/Uber Eats.
 - Stack idea: web app (mobile-friendly), no native app, no app-store review.
-- India specifics: UPI for payments (Razorpay later), WhatsApp for reminders (not SMS), English + Kannada labels, price in INR.
+- India specifics: UPI for payments (Razorpay later), WhatsApp for reminders (not SMS), price in INR.
+- **Decided 2026-12-28:** profession = **solo home-visit + bridal beauticians in Bangalore**. **English only** (Kannada dropped).
+- **Decided:** owner app is an **installable PWA** (no Play Store for now); clients book via a plain link `/b/<slug>`.
+- **Decided:** no payment gateway in V1. UPI link straight to the owner + client "I've paid" + smart deposit rule + balance tracking.
+- **Decided:** demo first, then interviews. Hosting: laptop + free Cloudflare tunnel (demo), Oracle Always Free VM (pilot).
+- Full plan: `docs/PLAN-V1.md`. API: `docs/API.md`. Team rules: `docs/CONVENTIONS.md`.
 
 ## Open decision: which profession (pick ONE before building)
 | Option | For | Against |
@@ -62,8 +67,17 @@ Free first month to get the first 10 owners.
 - Established apps in both beautician and PG spaces. We need a sharper angle: Bangalore-first, Kannada support, in-person onboarding, one painful job done very well.
 - Demand is unverified. No live Reddit/forum data was available in this session.
 
-## Existing code
-An MVP beautician booking app already exists at /home/user/beauty-booking (Node + Express + SQLite).
-10 backend tests pass; the full booking flow was checked in a browser.
-Not done: deployment, Razorpay, OTP login, automated WhatsApp.
-It was built before the profession was chosen, so reuse it or start fresh.
+## Interview checklist (show the demo on your phone)
+1. How do you take bookings today? Walk me through last week.
+2. What went wrong last month: clashes, no-shows, unpaid advances? What did it cost you?
+3. Do you take an advance? How much, for which services?
+4. Have you tried any app (EasyWeek, SalonBoost, Urban Company's tools…)? Why did you stop?
+5. Of what I showed you, what would you use every day? What is useless?
+6. Would you pay ₹499/month? ₹299? Would you pay today for the month after the free one?
+Go: ≥3/10 would pay AND ≥5/10 would add WhatsApp bookings into it.
+
+## Status (2026-12-28): Phase 0 demo build done
+Repo: github.com/Moulidharan7/beauty-booking (private). 38 tests passing.
+Built: owner PWA (Today/Calendar/Clients/More, add booking, block time, payments), client booking page with
+deposits + "I've paid", smart deposit rule, balance tracking, demo data (`npm run demo`), password reset script.
+Not done yet: real-phone checks (UPI links, PWA install), Cloudflare tunnel run, interviews, pilot hosting.
