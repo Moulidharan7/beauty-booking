@@ -27,3 +27,5 @@ button.sm{padding:6px 10px;font-size:.85rem}button.danger{background:var(--bad)}
 .landing h1{font-size:1.9rem;line-height:1.2}.lead{font-size:1.1rem;color:var(--mute)}
 .btn.big{padding:14px 26px;font-size:1.1rem}
 .feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px;margin:20px 0}.feats p{margin:4px 0 0}
+/* client pay page */
+.amount{font-size:2rem;font-weight:700;line-height:1.2;margin:2px 0 4px}
