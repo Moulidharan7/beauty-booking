@@ -36,6 +36,11 @@ function normPhone(v) {
 function upiLink(amount, note) {
   return `upi://pay?pa=${encodeURIComponent(S.me.upi_id)}&pn=${encodeURIComponent(S.me.business)}&am=${amount}&cu=INR&tn=${encodeURIComponent(note)}`;
 }
+// Client pay page (https, so WhatsApp makes it tappable; upi:// links usually aren't). The upi:// link
+// is only a fallback for a booking without a token, which shouldn't happen after the db.js backfill.
+function payLink(b, amount, note) {
+  return b.pay_token ? `${location.origin}/p/${b.id}?t=${b.pay_token}` : upiLink(amount, note);
+}
 function spinner() { return h('div', { class: 'spinner', 'aria-label': 'Loading' }); }
 function field(label, input, hint) { return [h('label', {}, label), input, hint && h('div', { class: 'mute small', style: 'margin-top:4px' }, hint)]; }
 
@@ -286,13 +291,13 @@ function confirmMsg(b) {
   let m = `Hi ${b.customer_name}, your ${b.service_name} is booked for ${prettyDate(b.date)} at ${prettyTime(b.start)}.`;
   if (b.address) m += ` Address: ${b.address}.`;
   if (b.deposit_amount > 0 && !b.deposit_paid && S.me.upi_id) {
-    m += ` Please pay the ${rupee(b.deposit_amount)} deposit to confirm: ${upiLink(b.deposit_amount, `Booking #${b.id}`)} (UPI ID: ${S.me.upi_id}).`;
+    m += ` Please pay the ${rupee(b.deposit_amount)} deposit to confirm: ${payLink(b, b.deposit_amount, `Booking #${b.id}`)} (or UPI ID: ${S.me.upi_id}, note "Booking #${b.id}").`;
   }
   return m + ` See you then! – ${S.me.business}`;
 }
 function balanceMsg(b) {
   return `Hi ${b.customer_name}, the balance for your ${b.service_name} on ${prettyDate(b.date)} is ${rupee(b.balance)}. ` +
-    `Pay by UPI: ${upiLink(b.balance, `Booking #${b.id} balance`)} (UPI ID: ${S.me.upi_id}). Thank you! – ${S.me.business}`;
+    `Pay by UPI: ${payLink(b, b.balance, `Booking #${b.id} balance`)} (or UPI ID: ${S.me.upi_id}). Thank you! – ${S.me.business}`;
 }
 function rebookMsg(name) {
   return `Hi ${name}, it's been a while! Would you like to book your next appointment? ${bookingLink()} – ${S.me.business}`;
