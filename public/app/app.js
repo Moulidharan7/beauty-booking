@@ -221,7 +221,7 @@ function drawInstall() {
 
 const installBtn = () => h('button', { class: 'inst-btn', onclick: installClick }, 'Install Glowbook');
 function instStart() {
-  return [installBtn(), h('p', { class: 'mute' }, `Free. Takes a few seconds. No ${isIOS() ? 'App' : 'Play'} Store needed.`)];
+  return [installBtn(), h('p', { class: 'mute' }, `Takes a few seconds. No ${isIOS() ? 'App' : 'Play'} Store needed.`)];
 }
 function instWaiting() {
   return [spinner(), h('p', { class: 'mute' }, 'Getting ready…')];
