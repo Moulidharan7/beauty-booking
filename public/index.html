@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bookings for beauticians</title><link rel="stylesheet" href="style.css"></head><body><div class="wrap">
+<h1>Stop chasing bookings on WhatsApp</h1>
+<p class="mute">Your own booking link. Clients pick a slot and pay a deposit by UPI, so no-shows stop costing you money. You keep 100% of every booking.</p>
+<div class="card"><div class="tabs"><button id="t-up" class="on">Create account</button><button id="t-in">Log in</button></div>
+<form id="f"><div id="su"><label>Your name</label><input id="name" autocomplete="name"><label>Business name</label><input id="business" placeholder="e.g. Priya Beauty Studio">
+<label>UPI ID (to receive deposits)</label><input id="upi" placeholder="name@okhdfcbank"></div>
+<label>Mobile number</label><input id="phone" inputmode="numeric" autocomplete="tel"><label>Password (min 8 characters)</label><input id="pw" type="password" autocomplete="current-password">
+<div class="err" id="err"></div><button id="go">Create account</button></form></div></div>
+<script src="common.js"></script><script>
+let mode='up';
+const set=(m)=>{mode=m;$('#su').classList.toggle('hidden',m==='in');$('#t-up').classList.toggle('on',m==='up');$('#t-in').classList.toggle('on',m==='in');$('#go').textContent=m==='up'?'Create account':'Log in';};
+$('#t-up').onclick=()=>set('up');$('#t-in').onclick=()=>set('in');
+$('#f').onsubmit=async(e)=>{e.preventDefault();$('#err').textContent='';$('#go').disabled=true;
+ try{ if(mode==='up') await api('POST','/api/signup',{name:$('#name').value,business:$('#business').value,upi_id:$('#upi').value,phone:$('#phone').value,password:$('#pw').value});
+  else await api('POST','/api/login',{phone:$('#phone').value,password:$('#pw').value});
+  location.href='/dashboard.html';
+ }catch(x){$('#err').textContent=x.message;}finally{$('#go').disabled=false;}};
+api('GET','/api/me').then(()=>location.href='/dashboard.html').catch(()=>{});
+</script></body></html>

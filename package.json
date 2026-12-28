@@ -1,0 +1,12 @@
+{
+  "name": "beauty-booking",
+  "version": "0.1.0",
+  "description": "Booking, deposits and reminders for independent beauticians (MVP)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js"
+  },
+  "engines": { "node": ">=22.13" },
+  "dependencies": { "express": "^4.21.2" }
+}

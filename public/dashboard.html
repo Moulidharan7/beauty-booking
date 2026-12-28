@@ -1,0 +1,136 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard</title><link rel="stylesheet" href="style.css"></head><body><div class="wrap">
+<div class="row"><h1 id="biz" style="flex:1 1 auto"></h1><button class="ghost sm" id="out">Log out</button></div>
+<div class="card"><div class="mute">Your booking link — put it in your Instagram bio and WhatsApp status</div><div class="link" id="link"></div>
+<div class="row" style="margin-top:10px"><button class="sm" id="copy">Copy link</button><a class="btn ghost sm" id="share" target="_blank" rel="noopener">Share on WhatsApp</a><a class="btn ghost sm" id="view" target="_blank">Preview</a></div></div>
+<div class="stats" id="stats"></div>
+<div class="tabs" id="tabs"></div><div id="pane"></div></div>
+<script src="common.js"></script><script>
+let me, tab = 'bookings';
+const TABS = [['bookings', 'Bookings'], ['services', 'Services'], ['clients', 'Clients'], ['settings', 'Settings']];
+const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
+const stat = (v, l) => h('div', { class: 'stat' }, h('b', {}, v), h('span', {}, l));
+
+async function init() {
+  try { me = await api('GET', '/api/me'); } catch { location.href = '/'; return; }
+  $('#biz').textContent = me.business;
+  const url = location.origin + '/b/' + me.slug;
+  $('#link').textContent = url;
+  $('#view').href = url;
+  $('#share').href = 'https://wa.me/?text=' + encodeURIComponent('Book your appointment with ' + me.business + ' here: ' + url);
+  $('#copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(url); $('#copy').textContent = 'Copied!'; setTimeout(() => $('#copy').textContent = 'Copy link', 1500); }
+    catch { prompt('Copy this link', url); }
+  };
+  $('#out').onclick = async () => { await api('POST', '/api/logout'); location.href = '/'; };
+  render();
+}
+
+async function render() {
+  $('#tabs').replaceChildren(...TABS.map(([k, l]) => h('button', { class: k === tab ? 'on' : '', onclick: () => { tab = k; render(); } }, l)));
+  const p = $('#pane');
+  p.replaceChildren(h('p', { class: 'mute' }, 'Loading…'));
+  try {
+    const s = await api('GET', '/api/stats');
+    $('#stats').replaceChildren(stat(s.today, 'Today'), stat(s.upcoming, 'Upcoming'), stat(rupee(s.month_earned), 'Earned this month'),
+      stat(s.month_no_shows, 'No-shows this month'), stat(rupee(s.deposits_kept), 'Deposits kept from no-shows'));
+    p.replaceChildren(await ({ bookings, services, clients, settings })[tab]());
+  } catch (e) {
+    if (e.status === 401) location.href = '/'; else p.replaceChildren(h('p', { class: 'err' }, e.message));
+  }
+}
+
+// ---------- bookings ----------
+async function bookings() {
+  const list = await api('GET', '/api/bookings');
+  if (!list.length) return h('div', { class: 'card' }, h('p', {}, 'No bookings in the next 2 weeks yet.'), h('p', { class: 'mute' }, 'Share your link on Instagram and WhatsApp. New bookings show up here.'));
+  const wrap = h('div');
+  let last = '';
+  for (const b of list) {
+    if (b.date !== last) { wrap.append(h('div', { class: 'day' }, prettyDate(b.date))); last = b.date; }
+    const act = (label, patch, cls = '') => h('button', { class: 'sm ' + cls, onclick: async (e) => { e.target.disabled = true; try { await api('PATCH', '/api/bookings/' + b.id, patch); render(); } catch (x) { alert(x.message); e.target.disabled = false; } } }, label);
+    const remind = `Hi ${b.customer_name}, a reminder of your ${b.service_name} appointment on ${prettyDate(b.date)} at ${prettyTime(b.start)}. Please reply here if you need to reschedule. – ${me.business}`;
+    const open = b.status === 'pending' || b.status === 'confirmed';
+    wrap.append(h('div', { class: 'card' },
+      h('div', { class: 'row' }, h('b', { style: 'flex:1 1 auto' }, `${prettyTime(b.start)} – ${b.service_name}`), h('span', { class: 'pill ' + b.status }, b.status.replace('_', ' '))),
+      h('div', {}, `${b.customer_name} · `, h('a', { href: 'tel:' + b.customer_phone }, b.customer_phone), ` · ${rupee(b.price)}`),
+      b.address && h('div', { class: 'mute' }, '📍 ' + b.address), b.notes && h('div', { class: 'mute' }, '📝 ' + b.notes),
+      b.deposit_amount > 0 && h('div', { class: b.deposit_paid ? 'ok' : 'mute' }, b.deposit_paid ? `✓ Deposit ${rupee(b.deposit_amount)} received` : `Deposit ${rupee(b.deposit_amount)} not yet received`),
+      h('div', { class: 'row', style: 'margin-top:10px' },
+        b.deposit_amount > 0 && !b.deposit_paid && open && act('Mark deposit received', { deposit_paid: true }),
+        open && h('a', { class: 'btn ghost sm', href: waLink(b.customer_phone, remind), target: '_blank', rel: 'noopener' }, 'WhatsApp reminder'),
+        open && act('Completed', { status: 'completed' }, 'ghost'),
+        open && act('No-show', { status: 'no_show' }, 'ghost'),
+        open && act('Cancel', { status: 'cancelled' }, 'ghost'))));
+  }
+  return wrap;
+}
+
+// ---------- services ----------
+async function services() {
+  const list = await api('GET', '/api/services');
+  const wrap = h('div');
+  const rowFor = (s) => {
+    const n = h('input', { value: s?.name ?? '', placeholder: 'Service name' });
+    const pr = h('input', { type: 'number', min: 0, value: s?.price ?? '', placeholder: 'Price ₹' });
+    const du = h('input', { type: 'number', min: 5, step: 5, value: s?.duration_minutes ?? '', placeholder: 'Minutes' });
+    const err = h('div', { class: 'err' });
+    const call = async (fn) => { try { await fn(); render(); } catch (e) { err.textContent = e.message; } };
+    const body = () => ({ name: n.value, price: Number(pr.value), duration_minutes: Number(du.value) });
+    return h('div', { class: 'card' }, h('div', { class: 'row' }, n, pr, du),
+      h('div', { class: 'row' }, s
+        ? [h('button', { class: 'sm', onclick: () => call(() => api('PUT', '/api/services/' + s.id, body())) }, 'Save'),
+           h('button', { class: 'sm danger', onclick: () => confirm(`Remove "${s.name}"? Past bookings are kept.`) && call(() => api('DELETE', '/api/services/' + s.id)) }, 'Remove')]
+        : h('button', { class: 'sm', onclick: () => call(() => api('POST', '/api/services', body())) }, 'Add service')), err);
+  };
+  wrap.append(h('p', { class: 'mute' }, 'Price in ₹, duration in minutes.'), ...list.map(rowFor), h('h2', {}, 'Add a service'), rowFor(null));
+  return wrap;
+}
+
+// ---------- clients ----------
+async function clients() {
+  const list = await api('GET', '/api/clients');
+  if (!list.length) return h('div', { class: 'card' }, 'Your clients will appear here after their first booking.');
+  return h('div', {}, ...list.map((c) => h('div', { class: 'card' },
+    h('div', { class: 'row' }, h('b', { style: 'flex:1 1 auto' }, c.name), h('span', { class: 'mute' }, `${c.visits} booking${c.visits > 1 ? 's' : ''}`)),
+    h('div', { class: 'mute' }, `${c.phone} · last: ${prettyDate(c.last_visit)} · spent ${rupee(c.spent)}` + (c.no_shows ? ` · ⚠ ${c.no_shows} no-show${c.no_shows > 1 ? 's' : ''}` : '')),
+    h('div', { style: 'margin-top:8px' }, h('a', { class: 'btn ghost sm', target: '_blank', rel: 'noopener', href: waLink(c.phone, `Hi ${c.name}, it's been a while! Would you like to book your next appointment? ${location.origin}/b/${me.slug} – ${me.business}`) }, 'Send rebooking message')))));
+}
+
+// ---------- settings ----------
+async function settings() {
+  me = await api('GET', '/api/me');
+  const f = {
+    business: h('input', { value: me.business }),
+    upi: h('input', { value: me.upi_id, placeholder: 'name@okhdfcbank' }),
+    dep: h('input', { type: 'number', min: 0, max: 100, value: me.deposit_percent }),
+    slot: h('select', {}, [15, 30, 60].map((v) => h('option', { value: v, selected: v === me.slot_minutes }, v + ' min'))),
+    buf: h('input', { type: 'number', min: 0, max: 180, step: 5, value: me.travel_buffer_minutes }),
+    home: h('input', { type: 'checkbox', checked: me.home_visit, style: 'width:auto' }),
+  };
+  const hrs = DAYS.map(([k, l]) => {
+    const v = me.hours[k];
+    const on = h('input', { type: 'checkbox', checked: !!v, style: 'width:auto' });
+    const o = h('input', { type: 'time', value: v?.open ?? '10:00' }), c = h('input', { type: 'time', value: v?.close ?? '19:00' });
+    return { k, on, o, c, el: h('div', { class: 'hours' }, h('b', {}, l), o, c, h('label', { style: 'margin:0;display:flex;gap:6px;align-items:center' }, on, 'Open')) };
+  });
+  const msg = h('div', { class: 'err' });
+  const save = async () => {
+    msg.className = 'err'; msg.textContent = '';
+    const hours = {}; hrs.forEach((d) => hours[d.k] = d.on.checked ? { open: d.o.value, close: d.c.value } : null);
+    try {
+      me = await api('PUT', '/api/settings', { business: f.business.value, upi_id: f.upi.value, deposit_percent: Number(f.dep.value), slot_minutes: Number(f.slot.value), travel_buffer_minutes: Number(f.buf.value), home_visit: f.home.checked, hours });
+      msg.className = 'ok'; msg.textContent = 'Saved ✓'; $('#biz').textContent = me.business;
+    } catch (e) { msg.textContent = e.message; }
+  };
+  return h('div', { class: 'card' },
+    h('label', {}, 'Business name'), f.business,
+    h('label', {}, 'UPI ID (deposits go straight to you)'), f.upi,
+    h('label', {}, 'Deposit (% of service price, 0 = no deposit)'), f.dep,
+    h('label', {}, 'Time between bookable slots'), f.slot,
+    h('label', { style: 'display:flex;gap:8px;align-items:center' }, f.home, 'I travel to clients (home visits)'),
+    h('label', {}, 'Travel time kept free before and after each home visit (minutes)'), f.buf,
+    h('h2', {}, 'Working hours'), ...hrs.map((d) => d.el), msg, h('button', { onclick: save }, 'Save settings'));
+}
+init();
+</script></body></html>
