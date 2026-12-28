@@ -19,10 +19,10 @@ const LOGIN = { phone: '9999999999', password: 'demo1234' };
 const today = nowIST().date;
 
 // ---- owner -------------------------------------------------------------------------------------
-const business = 'Priya Beauty';
+const business = 'Bridal Glow';
 const pid = Number(db.prepare(`INSERT INTO providers (name, business, phone, password_hash, slug, upi_id, hours_json,
     client_whatsapp, deposit_rule, home_visit, travel_buffer_minutes, slot_minutes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
-  .run('Priya', business, LOGIN.phone, hashPassword(LOGIN.password), slugify(business), 'demo@okaxis',
+  .run('Lakshmi', business, LOGIN.phone, hashPassword(LOGIN.password), slugify(business), 'demo@okaxis',
     JSON.stringify(DEFAULT_HOURS), LOGIN.phone, 'new_and_noshow', 1, 30, 30).lastInsertRowid);
 const slug = db.prepare('SELECT slug FROM providers WHERE id = ?').get(pid).slug;
 

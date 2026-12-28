@@ -31,7 +31,7 @@ This rebuilds `demo.db` with sample data (dates relative to today) and starts th
 Your real `data.db` is not touched.
 
 - Owner app: http://localhost:3000/app/ (log in with **9999999999** / **demo1234**)
-- Client booking page: http://localhost:3000/b/priya-beauty
+- Client booking page: http://localhost:3000/b/bridal-glow
 
 `npm run seed` only rebuilds `demo.db`, without starting the server. Run it again any time to reset the demo.
 
