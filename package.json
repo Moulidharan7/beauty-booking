@@ -5,7 +5,9 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "seed": "node scripts/seed-demo.js",
+    "demo": "npm run seed && DB_PATH=demo.db node server.js"
   },
   "engines": {
     "node": ">=22.13"

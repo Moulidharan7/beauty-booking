@@ -21,3 +21,23 @@ const $ = (s, r = document) => r.querySelector(s);
 function prettyDate(d) { return new Date(d + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); }
 function prettyTime(t) { const [H, M] = t.split(':').map(Number); return `${((H + 11) % 12) + 1}:${String(M).padStart(2, '0')} ${H < 12 ? 'AM' : 'PM'}`; }
 function waLink(phone, text) { return `https://wa.me/91${phone}?text=${encodeURIComponent(text)}`; }
+// UPI deep link. amount (whole ₹) and note are optional. Same format as the server's upi_link (docs/API.md).
+function upiLink(upi, name, amount, note) {
+  let u = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(name || '')}`;
+  if (amount) u += `&am=${Number(amount)}`;
+  u += '&cu=INR';
+  if (note) u += `&tn=${encodeURIComponent(note)}`;
+  return u;
+}
+// Copy text to the clipboard. Resolves true on success, false if the browser refused.
+async function copyText(text) {
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; } } catch {}
+  // fallback for plain-http pages (e.g. testing on a phone over the LAN)
+  const t = document.createElement('textarea');
+  t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+  document.body.append(t); t.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  t.remove();
+  return ok;
+}

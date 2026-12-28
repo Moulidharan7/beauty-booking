@@ -1,20 +1,15 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bookings for beauticians</title><link rel="stylesheet" href="style.css"></head><body><div class="wrap">
+<meta name="theme-color" content="#b3265f">
+<title>Bookings & UPI deposits for home-visit and bridal beauticians</title><link rel="stylesheet" href="/style.css"></head><body><div class="wrap landing">
+<p class="eyebrow">For home-visit &amp; bridal beauticians</p>
 <h1>Stop chasing bookings on WhatsApp</h1>
-<p class="mute">Your own booking link. Clients pick a slot and pay a deposit by UPI, so no-shows stop costing you money. You keep 100% of every booking.</p>
-<div class="card"><div class="tabs"><button id="t-up" class="on">Create account</button><button id="t-in">Log in</button></div>
-<form id="f"><div id="su"><label>Your name</label><input id="name" autocomplete="name"><label>Business name</label><input id="business" placeholder="e.g. Priya Beauty Studio">
-<label>UPI ID (to receive deposits)</label><input id="upi" placeholder="name@okhdfcbank"></div>
-<label>Mobile number</label><input id="phone" inputmode="numeric" autocomplete="tel"><label>Password (min 8 characters)</label><input id="pw" type="password" autocomplete="current-password">
-<div class="err" id="err"></div><button id="go">Create account</button></form></div></div>
-<script src="common.js"></script><script>
-let mode='up';
-const set=(m)=>{mode=m;$('#su').classList.toggle('hidden',m==='in');$('#t-up').classList.toggle('on',m==='up');$('#t-in').classList.toggle('on',m==='in');$('#go').textContent=m==='up'?'Create account':'Log in';};
-$('#t-up').onclick=()=>set('up');$('#t-in').onclick=()=>set('in');
-$('#f').onsubmit=async(e)=>{e.preventDefault();$('#err').textContent='';$('#go').disabled=true;
- try{ if(mode==='up') await api('POST','/api/signup',{name:$('#name').value,business:$('#business').value,upi_id:$('#upi').value,phone:$('#phone').value,password:$('#pw').value});
-  else await api('POST','/api/login',{phone:$('#phone').value,password:$('#pw').value});
-  location.href='/dashboard.html';
- }catch(x){$('#err').textContent=x.message;}finally{$('#go').disabled=false;}};
-api('GET','/api/me').then(()=>location.href='/dashboard.html').catch(()=>{});
-</script></body></html>
+<p class="lead">Your own booking link. Clients pick a free slot and pay a deposit by UPI, so no-shows stop costing you money.</p>
+<p><a class="btn big" href="/app/">Open the app</a></p>
+<div class="feats">
+  <div class="card"><b>UPI deposits, straight to you</b><p class="mute">Clients pay your own UPI ID. No payment gateway, no waiting for payouts.</p></div>
+  <div class="card"><b>No commission</b><p class="mute">You keep 100% of every booking, bridal jobs included.</p></div>
+  <div class="card"><b>WhatsApp reminders</b><p class="mute">One tap sends a confirmation or reminder from your own WhatsApp.</p></div>
+  <div class="card"><b>Home visits &amp; bridal</b><p class="mute">Travel time between visits is kept free. Take bridal bookings months ahead.</p></div>
+</div>
+<p class="mute">Works on any phone. Install it from your browser – no app store needed.</p>
+</div></body></html>
