@@ -120,3 +120,14 @@ test('link bookings: the public view works with the token returned at booking', 
   const j = (await view({ id: r.json.id }, r.json.token)).json;
   assert.deepEqual([j.due, j.amount_due, j.status], ['deposit', 5000, 'pending']);
 });
+
+test('from the appointment day, an unpaid deposit becomes the full balance due (lead decision)', async () => {
+  const o = await newOwner();
+  const today = nowIST().date;
+  const b = (await ownerAdd(o, o.byName('Party makeup'), '06:00', { date: today })).json;
+  const v = (await view(b)).json;
+  assert.equal(v.due, 'balance');
+  assert.equal(v.amount_due, 3000);
+  const later = (await ownerAdd(o, o.byName('Party makeup'), '10:00', { date: addDays(today, 30) })).json;
+  assert.equal((await view(later)).json.due, 'deposit');
+});

@@ -204,7 +204,7 @@ balance messages link here, because WhatsApp usually doesn't make `upi://` links
 - Token check is constant-time; any mismatch (or a missing `t`) is 404.
 - `due`, checked in this order:
   1. `cancelled`, or `paid_in_full`: `"none"`. ("Done & paid" sets `paid_in_full` without `deposit_paid`.)
-  2. `deposit_amount > 0` and not `deposit_paid`: `"deposit"`, `amount_due` = `deposit_amount`
+  2. `deposit_amount > 0`, not `deposit_paid`, **and the booking date is after today (IST)**: `"deposit"`, `amount_due` = `deposit_amount`. From the appointment day on, an unpaid deposit falls through to `"balance"` (the full balance), matching the owner's "Send balance link".
   3. `balance > 0`: `"balance"`, `amount_due` = `balance`
   4. otherwise `"none"`, `amount_due` = 0
 - The page offers "I've paid" (→ `POST /api/public/bookings/:id/paid` with the token) only when `due` is `"deposit"`.

@@ -75,7 +75,9 @@ const sameToken = (a, b) => {
 // paid_in_full without deposit_paid, so paid_in_full must win over an unpaid deposit.)
 function amountDue(row, balance) {
   if (row.status === 'cancelled' || row.paid_in_full) return { due: 'none', amount_due: 0 };
-  if (row.deposit_amount > 0 && !row.deposit_paid) return { due: 'deposit', amount_due: row.deposit_amount };
+  // Before the appointment day an unpaid deposit is what's due; from the day itself the client owes the full
+  // balance (same amount as the owner's "Send balance link"), so the pay page and the WhatsApp text agree.
+  if (row.deposit_amount > 0 && !row.deposit_paid && row.date > nowIST().date) return { due: 'deposit', amount_due: row.deposit_amount };
   if (balance > 0) return { due: 'balance', amount_due: balance };
   return { due: 'none', amount_due: 0 };
 }
