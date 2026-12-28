@@ -1,7 +1,7 @@
 {
   "id": "/app/",
-  "name": "Beauty Booking – Owner app",
-  "short_name": "Bookings",
+  "name": "Zari – bookings & advances",
+  "short_name": "Zari",
   "description": "Your bookings, deposits and clients in one place.",
   "start_url": "/app/",
   "scope": "/app/",
