@@ -6,55 +6,89 @@ Booking and UPI deposits for home-visit and bridal beauticians in Bangalore.
 - **Clients** get a booking link (`/b/<slug>`). They pick a service and a free slot and, when needed, pay a deposit by UPI **straight to the owner's own UPI ID**. No payment gateway, no commission.
 - Smart deposits: the owner chooses whether everyone, only new clients / past no-shows, or nobody pays a deposit.
 
-Plain Node.js + Express + built-in SQLite (`node:sqlite`). No build step.
+Runs as **one Cloudflare Worker + a D1 database** (Cloudflare's SQLite), on the free plan. The files in `public/` are
+served by Workers Static Assets. Plain JavaScript (ES modules), no framework, no build step (Wrangler bundles the Worker).
 See `docs/PLAN-V1.md` for the full plan and `docs/API.md` for the API.
+
+| Path | What it is |
+|---|---|
+| `src/worker.js` | Worker entry: routing, security headers, `/b/` + `/p/` pages, daily cron |
+| `routes/*.js`, `lib/*.js` | API handlers and shared logic (web-standard APIs only, so they also run in Node tests) |
+| `migrations/` | D1 schema (`0001_init.sql`). New changes go in a new numbered file |
+| `public/` | Pages, owner app, `_headers` (security headers for static files) |
+| `wrangler.jsonc` | Worker, assets, D1 binding, `DEMO` var, cron |
+| `tests/` | `node:test` suite: the real Worker over a D1 shim (`tests/d1-shim.js`) on in-memory `node:sqlite` |
 
 ## Setup
 
-Needs **Node.js 22.13 or newer**.
+- **Wrangler (dev, seed, deploy) needs Node.js 22.19 or newer.** The tests alone run on Node 22.13+.
+  On the dev Mac, the system Node is older; use the Node 24 that's already installed:
+  `export PATH=~/Library/pnpm/nodejs/24.24.0/bin:$PATH`
+- No other tools needed: `wrangler` is a dev dependency.
 
 ```bash
 npm install
-npm test        # runs the test suite (in-memory database)
-npm start       # http://localhost:3000, data in data.db
+npm test                 # test suite (in-memory database, no Cloudflare needed)
+npm run db:migrate:local # create the local D1 database (.wrangler/state), once
+npm run seed:local       # demo data (optional; see below)
+npm run dev              # http://localhost:8787  (same as npm start)
 ```
 
-The "SQLite is an experimental feature" warning on start is expected on Node 22.
+The local database lives in `.wrangler/` (gitignored). Delete that folder to start from scratch.
+The "SQLite is an experimental feature" warning during `npm test` is expected on Node 22.
 
-## Demo
+## Demo data
 
 ```bash
-npm run demo
+npm run seed:local
 ```
 
-This rebuilds `demo.db` with sample data (dates relative to today) and starts the app on it.
-Your real `data.db` is not touched.
+Writes `seed-demo.sql` (gitignored) with one demo beautician and ~2 weeks of bookings relative to today (IST), then
+applies it to the local database. **It deletes every row in every table first**, so run it again any time to reset
+the demo. All demo phones are 555 numbers, which can never reach a real person; they're accepted because
+`wrangler.jsonc` sets `DEMO=1`.
 
-- Owner app: http://localhost:3000/app/ (log in with **5550000000** / **demo1234**)
-- Client booking page: http://localhost:3000/b/bridal-glow
+- Owner app: http://localhost:8787/app/ (log in with **5550000000** / **demo1234**)
+- Client booking page: http://localhost:8787/b/bridal-glow
 
-`npm run seed` only rebuilds `demo.db`, without starting the server. Run it again any time to reset the demo.
+## Deploy to Cloudflare (lead)
 
-## Demo on your phone via Cloudflare tunnel
+Wrangler must be logged in to the Cloudflare account (`npx wrangler login`, already done on the dev Mac).
 
-Free, no account needed. Your laptop must stay on and online while you demo.
+```bash
+npx wrangler d1 create glowbook-demo     # once; copy the printed database_id into wrangler.jsonc (replaces REPLACE_ME)
+npm run db:migrate:remote                # apply migrations/ to the deployed database
+npm run seed:remote                      # optional: demo data. WIPES ALL ROWS on the deployed database
+npm run deploy                           # wrangler deploy -> https://glowbook-demo.<your-subdomain>.workers.dev
+```
 
-1. Install once: `brew install cloudflared`
-2. In one terminal: `npm run demo`
-3. In a second terminal: `cloudflared tunnel --url http://localhost:3000`
-4. It prints a link like `https://<random-words>.trycloudflare.com`. Open it on your phone. Mobile data works too, not just Wi-Fi.
+- Run `npm run db:migrate:remote` again whenever a new file appears in `migrations/` (before deploying the code that needs it).
+- The address stays the same between deploys, so an installed owner app keeps working.
+- A daily cron (03:00 IST) deletes expired sessions and old rate-limit rows. Locally it never runs by itself:
+  trigger it with `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=30+21+*+*+*"`.
+- Free plan limits worth knowing: 100,000 Worker requests a day, about 10 ms CPU per request, and D1 limits of
+  5 million rows read and 100,000 rows written a day. Static files don't count as Worker requests. Each
+  rate-limited request (login, sign-up, booking, slot lookups, pay page) writes one rate-limit row.
+- For a real pilot (not a demo): remove `"DEMO": "1"` from `wrangler.jsonc` so 555 numbers are refused again.
 
-Things to know:
-- **Only demo data** (`demo.db`) should ever go through the tunnel. Never run the tunnel against real client data.
-- The link **changes every time** you restart `cloudflared`. Open the new one before each interview.
-- An installed app is tied to its web address. During interviews, **install the app only on your own phone** (and reinstall when the link changes). Don't install it on an owner's phone until the pilot has a fixed address.
+## Passwords
+
+Passwords are hashed with PBKDF2-SHA256 (Web Crypto), stored as `pbkdf2$<iterations>$<saltHex>$<hashHex>`.
+The iteration count is `PBKDF2_ITERATIONS` in `lib/config.js`: **100,000**, which is also the most Workers allow.
+
+- Measured under `wrangler dev` on the dev Mac: hashing takes about **6.2 ms CPU** per login (20 logins, range 6.0–6.7 ms),
+  and the whole login about 8 ms wall time including local database calls. The free plan allows about 10 ms CPU per request.
+- Cloudflare's servers may be slower or faster than the Mac. After deploying, check the Worker's **CPU time** in the
+  Cloudflare dashboard (Workers → glowbook-demo → Metrics). If logins get close to 10 ms or fail with error 1102,
+  lower `PBKDF2_ITERATIONS` (e.g. to 60000) and deploy. Existing passwords keep working, because each hash stores its own count.
 
 ## Reset an owner's password
 
 ```bash
-node scripts/reset-password.js <phone> [newPassword]
+node scripts/reset-password.js <phone> [newPassword]            # local database
+node scripts/reset-password.js <phone> [newPassword] --remote   # deployed database
 ```
 
+- It writes `reset-password.sql` (gitignored) and prints the `npx wrangler d1 execute ...` command to apply it. Nothing changes until you run that command.
 - Without `newPassword`, a random one is generated and printed.
 - The owner is logged out on all devices.
-- It uses `data.db` by default. For the demo database: `DEMO=1 DB_PATH=demo.db node scripts/reset-password.js 5550000000 demo1234`
