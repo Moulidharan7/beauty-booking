@@ -1,8 +1,8 @@
 # Complete Plan: booking & deposits tool for home-visit and bridal beauticians in Bangalore
 
 Working name: **beauty-booking** (rename later).
-Status: prototype exists in `beauty-booking/`. Interviews not done yet. Nothing deployed.
-Hosting: **₹0.** Demo on your laptop through a free Cloudflare tunnel; pilot on an Oracle Cloud Always Free server in India (§5.6).
+Status: product name **Glowbook**. Demo deployed. Interviews not done yet.
+Hosting: **₹0.** **[decided 29 Dec 2026, replaces the tunnel/Oracle plan in §5]** One Cloudflare Worker + D1 database on the free plan (no card). Demo: https://glowbook-demo.kc-api.workers.dev (fake data, DEMO=1). A separate production Worker + D1 comes before the pilot, with backups and a privacy note. Sections §5.1–§5.6 below still describe the old Express/tunnel/Oracle setup; see README for the current one.
 App form: **[decided]**
 - **Owner:** an **installable mobile app (PWA)**. She taps "Install app" from a link and gets a home-screen icon and a full-screen app. No Play Store, no website feel.
 - **Clients:** book through a **link** (no install), opened from Instagram or WhatsApp.

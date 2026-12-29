@@ -22,7 +22,7 @@
     {
       "binding": "DB",
       "database_name": "glowbook-demo",
-      "database_id": "REPLACE_ME",
+      "database_id": "ee9be071-3aac-431a-a165-6179b380f931",
       "migrations_dir": "migrations"
     }
   ],
