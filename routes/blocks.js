@@ -1,13 +1,10 @@
 // Blocked time (leave, weddings booked elsewhere). Owner: W1 (scheduling).
-const express = require('express');
-const db = require('../db');
-const { hm, fmt, isDate, isTime, nowIST, addDays } = require('../lib/time');
-const { clean } = require('../lib/validate');
-const { auth } = require('../lib/auth');
-const { bookingView } = require('../lib/bookingView');
-const { BLOCKING, DAY_END, isRealDate } = require('../lib/slots');
+import { hm, fmt, isDate, isTime, nowIST, addDays } from '../lib/time.js';
+import { clean, toId } from '../lib/validate.js';
+import { bookingView } from '../lib/bookingView.js';
+import { BLOCKING, DAY_END, isRealDate } from '../lib/slots.js';
+import { json, error } from '../src/http.js';
 
-const r = express.Router();
 const MAX_BLOCK_DAYS = 31;
 
 const blockView = (b) => ({
@@ -15,25 +12,24 @@ const blockView = (b) => ({
   all_day: b.start_min === 0 && b.end_min === DAY_END, reason: b.reason,
 });
 
-r.get('/blocks', auth, (req, res) => {
+async function list({ db, query, providerId }) {
   const today = nowIST().date;
-  const from = isDate(String(req.query.from)) ? req.query.from : today;
-  const to = isDate(String(req.query.to)) ? req.query.to : addDays(today, 365);
-  const rows = db.prepare('SELECT * FROM blocks WHERE provider_id = ? AND date BETWEEN ? AND ? ORDER BY date, start_min')
-    .all(req.providerId, from, to);
-  res.json(rows.map(blockView));
-});
+  const from = isDate(String(query.get('from'))) ? query.get('from') : today;
+  const to = isDate(String(query.get('to'))) ? query.get('to') : addDays(today, 365);
+  const { results } = await db.prepare('SELECT * FROM blocks WHERE provider_id = ? AND date BETWEEN ? AND ? ORDER BY date, start_min')
+    .bind(providerId, from, to).all();
+  return json(results.map(blockView));
+}
 
 // One row per day. Bookings already inside the block are kept and returned in `clashes`.
-r.post('/blocks', auth, (req, res) => {
-  const b = req.body || {};
-  if (!isRealDate(String(b.date))) return res.status(400).json({ error: 'Please pick a valid date.' });
+async function create({ db, body: b, providerId }) {
+  if (!isRealDate(String(b.date))) return error(400, 'Please pick a valid date.');
   const endDate = b.end_date === undefined || b.end_date === null || b.end_date === '' ? b.date : b.end_date;
-  if (!isRealDate(String(endDate)) || endDate < b.date) return res.status(400).json({ error: 'The end date must be on or after the start date.' });
+  if (!isRealDate(String(endDate)) || endDate < b.date) return error(400, 'The end date must be on or after the start date.');
   const days = [];
   for (let d = b.date; d <= endDate; d = addDays(d, 1)) {
     days.push(d);
-    if (days.length > MAX_BLOCK_DAYS) return res.status(400).json({ error: `You can block at most ${MAX_BLOCK_DAYS} days at a time.` });
+    if (days.length > MAX_BLOCK_DAYS) return error(400, `You can block at most ${MAX_BLOCK_DAYS} days at a time.`);
   }
 
   const hasStart = b.start !== undefined && b.start !== null && b.start !== '';
@@ -42,35 +38,37 @@ r.post('/blocks', auth, (req, res) => {
   if (hasStart || hasEnd) {
     // "24:00" is allowed as an end, meaning end of day
     const okEnd = isTime(String(b.end)) || b.end === '24:00';
-    if (!isTime(String(b.start)) || !okEnd) return res.status(400).json({ error: 'Pick both a start and an end time, or neither for the whole day.' });
+    if (!isTime(String(b.start)) || !okEnd) return error(400, 'Pick both a start and an end time, or neither for the whole day.');
     start = hm(b.start); end = hm(b.end);
-    if (end <= start) return res.status(400).json({ error: 'The end time must be after the start time.' });
+    if (end <= start) return error(400, 'The end time must be after the start time.');
   }
   const reason = clean(b.reason, 100);
 
-  const insert = db.prepare('INSERT INTO blocks (provider_id, date, start_min, end_min, reason) VALUES (?,?,?,?,?)');
-  const overlapping = db.prepare(`SELECT * FROM bookings WHERE provider_id = ? AND date = ? AND start_min < ? AND end_min > ?
-      AND ${BLOCKING} ORDER BY start_min`);
-  const ids = [], clashes = [];
+  // One batch = one transaction: per day, insert the block and list the bookings it overlaps, so the
+  // `clashes` list matches exactly what the blocks were inserted over.
+  const stmts = days.flatMap((d) => [
+    db.prepare('INSERT INTO blocks (provider_id, date, start_min, end_min, reason) VALUES (?,?,?,?,?)').bind(providerId, d, start, end, reason),
+    db.prepare(`SELECT * FROM bookings WHERE provider_id = ? AND date = ? AND start_min < ? AND end_min > ?
+      AND ${BLOCKING} ORDER BY start_min`).bind(providerId, d, end, start),
+  ]);
+  const results = await db.batch(stmts);
   const today = nowIST().date;
-  db.exec('BEGIN');
-  try {
-    for (const d of days) {
-      ids.push(Number(insert.run(req.providerId, d, start, end, reason).lastInsertRowid));
-      for (const row of overlapping.all(req.providerId, d, end, start)) clashes.push(bookingView(row, today));
-    }
-    db.exec('COMMIT');
-  } catch (e) {
-    db.exec('ROLLBACK');
-    throw e;
+  const ids = [], clashes = [];
+  for (let i = 0; i < results.length; i += 2) {
+    ids.push(results[i].meta.last_row_id);
+    for (const row of results[i + 1].results) clashes.push(bookingView(row, today));
   }
-  res.json({ ids, clashes });
-});
+  return json({ ids, clashes });
+}
 
-r.delete('/blocks/:id', auth, (req, res) => {
-  const info = db.prepare('DELETE FROM blocks WHERE id = ? AND provider_id = ?').run(req.params.id, req.providerId);
-  if (!info.changes) return res.status(404).json({ error: 'Not found.' });
-  res.json({ ok: true });
-});
+async function remove({ db, params, providerId }) {
+  const info = await db.prepare('DELETE FROM blocks WHERE id = ? AND provider_id = ?').bind(toId(params.id), providerId).run();
+  if (!info.meta.changes) return error(404, 'Not found.');
+  return json({ ok: true });
+}
 
-module.exports = r;
+export default [
+  ['GET', '/api/blocks', list, { auth: true }],
+  ['POST', '/api/blocks', create, { auth: true }],
+  ['DELETE', '/api/blocks/:id', remove, { auth: true }],
+];

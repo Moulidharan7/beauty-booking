@@ -1,8 +1,7 @@
 // Payments: per-service deposits, smart deposit rule, "I've paid", stats, settings. Owner: W2.
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const { client, newOwner, MON, addDays } = require('./helpers');
-const db = require('../db');
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { client, newOwner, MON, addDays, db } from './helpers.js';
 
 // Each helpers client() has its own fake IP, so a fresh one per public call keeps the per-IP limits out of the way.
 const pub = (method, url, body) => client().call(method, url, body);

@@ -1,10 +1,6 @@
 // Services CRUD. Owner: W2 (payments).
-const express = require('express');
-const db = require('../db');
-const { clean } = require('../lib/validate');
-const { auth } = require('../lib/auth');
-
-const r = express.Router();
+import { clean, toId } from '../lib/validate.js';
+import { json, error } from '../src/http.js';
 
 // deposit: fixed ₹ amount taken up front (0 = none). Missing/empty counts as 0.
 function validService(b) {
@@ -17,29 +13,36 @@ function validService(b) {
   return { name, price, dur, deposit };
 }
 
-r.get('/services', auth, (req, res) =>
-  res.json(db.prepare('SELECT id, name, price, duration_minutes, deposit FROM services WHERE provider_id = ? AND active = 1 ORDER BY id').all(req.providerId)));
+const list = async ({ db, providerId }) => json((await db.prepare(
+  'SELECT id, name, price, duration_minutes, deposit FROM services WHERE provider_id = ? AND active = 1 ORDER BY id').bind(providerId).all()).results);
 
-r.post('/services', auth, (req, res) => {
-  const v = validService(req.body);
-  if (v.error) return res.status(400).json({ error: v.error });
-  const info = db.prepare('INSERT INTO services (provider_id, name, price, duration_minutes, deposit) VALUES (?, ?, ?, ?, ?)').run(req.providerId, v.name, v.price, v.dur, v.deposit);
-  res.json({ id: Number(info.lastInsertRowid) });
-});
+async function create({ db, body, providerId }) {
+  const v = validService(body);
+  if (v.error) return error(400, v.error);
+  const info = await db.prepare('INSERT INTO services (provider_id, name, price, duration_minutes, deposit) VALUES (?, ?, ?, ?, ?)')
+    .bind(providerId, v.name, v.price, v.dur, v.deposit).run();
+  return json({ id: info.meta.last_row_id });
+}
 
-r.put('/services/:id', auth, (req, res) => {
-  const v = validService(req.body);
-  if (v.error) return res.status(400).json({ error: v.error });
-  const x = db.prepare('UPDATE services SET name=?, price=?, duration_minutes=?, deposit=? WHERE id=? AND provider_id=? AND active = 1').run(v.name, v.price, v.dur, v.deposit, req.params.id, req.providerId);
-  if (!x.changes) return res.status(404).json({ error: 'Not found.' });
-  res.json({ ok: true });
-});
+async function update({ db, body, params, providerId }) {
+  const v = validService(body);
+  if (v.error) return error(400, v.error);
+  const x = await db.prepare('UPDATE services SET name=?, price=?, duration_minutes=?, deposit=? WHERE id=? AND provider_id=? AND active = 1')
+    .bind(v.name, v.price, v.dur, v.deposit, toId(params.id), providerId).run();
+  if (!x.meta.changes) return error(404, 'Not found.');
+  return json({ ok: true });
+}
 
-r.delete('/services/:id', auth, (req, res) => {
+async function remove({ db, params, providerId }) {
   // soft delete so past bookings keep their service
-  const x = db.prepare('UPDATE services SET active = 0 WHERE id=? AND provider_id=?').run(req.params.id, req.providerId);
-  if (!x.changes) return res.status(404).json({ error: 'Not found.' });
-  res.json({ ok: true });
-});
+  const x = await db.prepare('UPDATE services SET active = 0 WHERE id=? AND provider_id=?').bind(toId(params.id), providerId).run();
+  if (!x.meta.changes) return error(404, 'Not found.');
+  return json({ ok: true });
+}
 
-module.exports = r;
+export default [
+  ['GET', '/api/services', list, { auth: true }],
+  ['POST', '/api/services', create, { auth: true }],
+  ['PUT', '/api/services/:id', update, { auth: true }],
+  ['DELETE', '/api/services/:id', remove, { auth: true }],
+];
