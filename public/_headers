@@ -1,0 +1,8 @@
+# Security headers for files served straight from Workers Static Assets, without the worker.
+# The worker sets the same headers on everything it serves itself (/api/*, /b/*, /p/*): keep the
+# CSP identical to src/worker.js (a test checks). The pay page itself is /p/<id> (worker: no-referrer).
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
