@@ -3,13 +3,13 @@
 // - NEVER caches /api/ responses: no client data is stored on the phone, nothing goes stale.
 // - Shell files are served from cache and refreshed in the background, so changes arrive on the
 //   next open. Bump VERSION when you change the shell to drop the old cache in one go.
-const VERSION = 'v7';
+const VERSION = 'v8';
 const CACHE = 'owner-app-' + VERSION;
 const SHELL = [
   '/app/',
   '/app/app.css',
   '/app/app.js',
-  '/app/offline.html',
+  '/app/offline', // = offline.html (Workers assets serve .html files at the extensionless URL)
   '/app/manifest.webmanifest',
   '/app/icons/icon-192.png',
   '/app/icons/icon-512.png',
@@ -48,7 +48,7 @@ async function fromCacheThenRefresh(event, key) {
     return cached;
   }
   try { return await refresh; } catch (err) {
-    if (event.request.mode === 'navigate') return (await cache.match('/app/offline.html')) || Response.error();
+    if (event.request.mode === 'navigate') return (await cache.match('/app/offline')) || Response.error();
     throw err;
   }
 }
@@ -65,6 +65,6 @@ self.addEventListener('fetch', (event) => {
 
   // Any other page navigation inside the app: network, offline screen if that fails.
   if (req.mode === 'navigate') {
-    event.respondWith(fetch(req).catch(async () => (await caches.match('/app/offline.html')) || Response.error()));
+    event.respondWith(fetch(req).catch(async () => (await caches.match('/app/offline')) || Response.error()));
   }
 });

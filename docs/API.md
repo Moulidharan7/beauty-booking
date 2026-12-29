@@ -7,9 +7,32 @@ If you need to change a shape, ask the lead first. Don't change it silently.
 - JSON in and out. Errors: `{ "error": "Human readable message" }` with status 400 / 401 / 404 / 409 / 429.
 - Dates: `YYYY-MM-DD` (IST calendar date). Times: `HH:MM` 24h (`"16:00"`). Money: whole rupees (integer).
 - Phones: 10-digit Indian mobile, normalised (`+91 98765 43210` → `9876543210`).
-- Owner endpoints need the `sid` cookie (set by signup/login). Missing or invalid gives 401.
+- Owner endpoints need the `sid` cookie (set by signup/login). Missing, invalid or **older than 30 days** gives 401.
 - Status values: `pending | confirmed | completed | cancelled | no_show`.
 - Legend: ✅ exists in `main` · 🔧 to build (owner in brackets).
+
+## Hosting notes (Cloudflare Worker + D1)
+The API runs in one Cloudflare Worker (`src/worker.js`) on a D1 database. Shapes and messages are unchanged from the
+Express version. Things the transport layer adds or does differently:
+- **Unknown `/api/...` route:** 404 `{ "error": "Not found." }` (Express used to send an HTML "Cannot GET" page).
+- **Request body:** JSON only, max 50 KB. Invalid JSON gives 400 `{ "error": "Invalid JSON." }`; too large gives
+  413 `{ "error": "Request too large." }`. A body sent without a JSON content type is ignored (treated as `{}`), as before.
+- **Unexpected server error:** 500 `{ "error": "Something went wrong." }`.
+- **Rate limits** (429 `{ "error": "Too many requests, try again shortly." }`) are per client IP, taken from Cloudflare's
+  `CF-Connecting-IP` header, and stored in D1, so they hold across Worker instances. Limits per minute: signup 10,
+  login 15, slots 120, book 10, pay page view 60, "I've paid" 20. They now use a sliding window, so a burst that
+  crosses a minute boundary still counts.
+- **Cookie:** `sid` is `HttpOnly; SameSite=Lax; Path=/; Max-Age=30 days`, plus `Secure` everywhere except plain-http
+  localhost (`wrangler dev`). Logout clears it with the same flags.
+- **Security headers on every response:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: strict-origin-when-cross-origin` (`no-referrer` on `/p/*`), and
+  `Content-Security-Policy` with `script-src 'self'` (pages must not use inline scripts or `onclick=` attributes) and
+  `style-src 'self' 'unsafe-inline'` (the `h()` helper sets `style` attributes). Static files get the same headers
+  from `public/_headers`.
+- **Pages:** `/b/<slug>` serves `book.html` and `/p/<id>` serves `pay.html`; `/dashboard.html` 301-redirects to `/app/`.
+  Static files are served at extensionless URLs: `/book.html` redirects to `/book`, and `/app/offline.html` to `/app/offline`.
+- **Double booking:** every write that takes a slot checks for clashes inside the same SQL statement, so two
+  requests at the same moment can't both get it. The loser gets the usual 409.
 
 ---
 
@@ -183,7 +206,8 @@ Rules:
     - `new_and_noshow`: unless this phone has ≥1 `completed` booking **and** 0 `no_show` with this owner
   - Never reveal the client's history in the response. Only the amount.
 - `token`: random secret (≥16 bytes hex), stored in `bookings.client_token`. Returned to the client only by `/book`;
-  the owner sees it as `pay_token`. Owner-added bookings get one too, and `db.js` backfills old rows that had `''`.
+  the owner sees it as `pay_token`. Owner-added bookings get one too, and the schema default
+  (`migrations/0001_init.sql`) gives a random token to any row inserted without one (seed, SQL console).
   It works for "I've paid" on owner-added bookings as well.
 - `ref`: optional, exactly 4 digits, **sent as a string** (`"0482"`), stored in `payment_ref`.
 - Claiming sets `payment_claimed_at`, and the hold then stops expiring (`lib/slots.js` BLOCKING).

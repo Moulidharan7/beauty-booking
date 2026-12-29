@@ -2,17 +2,22 @@
   "name": "beauty-booking",
   "version": "0.1.0",
   "description": "Booking, deposits and reminders for independent beauticians (MVP)",
-  "main": "server.js",
+  "type": "module",
+  "private": true,
   "scripts": {
-    "start": "node server.js",
+    "start": "wrangler dev",
+    "dev": "wrangler dev",
     "test": "node --test tests/*.test.js",
-    "seed": "node scripts/seed-demo.js",
-    "demo": "npm run seed && DEMO=1 DB_PATH=demo.db node server.js"
+    "db:migrate:local": "wrangler d1 migrations apply glowbook-demo --local",
+    "db:migrate:remote": "wrangler d1 migrations apply glowbook-demo --remote",
+    "seed:local": "node scripts/seed-demo.js && wrangler d1 execute glowbook-demo --local --file=seed-demo.sql",
+    "seed:remote": "node scripts/seed-demo.js && wrangler d1 execute glowbook-demo --remote --file=seed-demo.sql",
+    "deploy": "wrangler deploy"
   },
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.19"
   },
-  "dependencies": {
-    "express": "^4.21.2"
+  "devDependencies": {
+    "wrangler": "^4.177.0"
   }
 }

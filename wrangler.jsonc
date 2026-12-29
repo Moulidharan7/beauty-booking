@@ -1,0 +1,43 @@
+// Cloudflare Worker config for the Glowbook demo. Free plan: 1 Worker + 1 D1 database + static assets.
+// Local:  npm run db:migrate:local && npm run seed:local && npm run dev
+// Deploy: see README "Deploy to Cloudflare" (the lead creates the D1 database and fills in database_id).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "glowbook-demo",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+
+  // public/ is served directly by Workers Static Assets (no Worker CPU used). Only these paths run the Worker
+  // first: the API, the pretty page URLs, and the old dashboard redirect. Anything no file matches also
+  // falls through to the Worker (which answers 404 for unknown paths).
+  // html_handling stays at the default "auto-trailing-slash": /app/ serves app/index.html and /book serves
+  // book.html, while /book.html redirects to /book. So the Worker fetches "/book" and "/pay" for /b/* and /p/*.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/b/*", "/p/*", "/dashboard.html"]
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "glowbook-demo",
+      "database_id": "REPLACE_ME",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // DEMO=1 also accepts 555xxxxxxx phone numbers (they can't reach real people). Remove for a real pilot.
+  "vars": {
+    "DEMO": "1"
+  },
+
+  // Daily at 21:30 UTC (03:00 IST): delete expired sessions and old rate-limit rows (src/worker.js cleanup).
+  "triggers": {
+    "crons": ["30 21 * * *"]
+  },
+
+  "observability": {
+    "enabled": true
+  }
+}

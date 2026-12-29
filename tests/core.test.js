@@ -1,7 +1,8 @@
 // Original prototype behaviour (ported from test.js). Owner: lead. Workers add their own test files.
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const { client, MON, SUN, addDays } = require('./helpers');
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { client, MON, SUN, addDays, env, worker } from './helpers.js';
+import { normPhone } from '../lib/validate.js';
 
 const owner = client();
 const call = owner.call;
@@ -101,12 +102,15 @@ test('settings: invalid hours rejected', async () => {
   assert.equal((await call('PUT', '/api/settings', base)).status, 200);
 });
 
-test('555 demo numbers are rejected normally and accepted only in demo mode (DEMO=1)', () => {
-  const { normPhone } = require('../lib/validate');
-  const { execFileSync } = require('node:child_process');
+test('555 demo numbers are rejected normally and accepted only in demo mode (DEMO=1)', async () => {
   assert.equal(normPhone('5550010001'), null);
   assert.equal(normPhone('9000010001'), '9000010001');
-  const demo = execFileSync(process.execPath, ['-e', "process.stdout.write(String(require('./lib/validate').normPhone('5550010001')))"],
-    { cwd: require('node:path').join(__dirname, '..'), env: { ...process.env, DEMO: '1' } }).toString();
-  assert.equal(demo, '5550010001');
+  assert.equal(normPhone('5550010001', true), '5550010001');
+  // The worker reads DEMO from its env (wrangler.jsonc vars), not process.env.
+  const signup = (e) => worker.fetch(new Request('http://localhost/api/signup', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '10.9.9.9' },
+    body: JSON.stringify({ name: 'Demo', business: 'Demo Salon', phone: '5550010001', password: 'password1' }),
+  }), e);
+  assert.equal((await signup(env)).status, 400);
+  assert.equal((await signup({ ...env, DEMO: '1' })).status, 200);
 });

@@ -1,13 +1,14 @@
 // Writes the Glowbook PNG app icons into public/app/icons/ using only node:zlib.
 // The mark (a stylised "G" with a sparkle on a brand-colour glow) is built from simple geometry below.
 // Usage: node scripts/make-icons.js
-const fs = require('node:fs');
-const path = require('node:path');
-const zlib = require('node:zlib');
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 
 const BRAND = [0xb3, 0x26, 0x5f];
 const WHITE = [0xff, 0xff, 0xff];
-const OUT = path.join(__dirname, '..', 'public', 'app', 'icons');
+const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'app', 'icons');
 
 // --- tiny PNG encoder (RGBA, 8-bit, no interlace) ---
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {

@@ -1,10 +1,9 @@
 // Scheduling: owner add, clashes, blocks, needs-update list, late deposit, client history. Owner: W1.
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const { newOwner, client, addDays, MON, SUN } = require('./helpers'); // must load first (sets in-memory DB)
-const db = require('../db');
-const { nowIST } = require('../lib/time');
-const { PAST_OPEN_DAYS } = require('../lib/config');
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { newOwner, client, addDays, MON, SUN, db } from './helpers.js';
+import { nowIST } from '../lib/time.js';
+import { PAST_OPEN_DAYS } from '../lib/config.js';
 
 const TUE = addDays(MON, 1), WED = addDays(MON, 2), THU = addDays(MON, 3);
 const anon = client();
